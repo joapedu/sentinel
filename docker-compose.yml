@@ -17,5 +17,46 @@ services:
       timeout: 5s
       retries: 5
 
+  core:
+    build:
+      context: ./services/core/quarkus
+    container_name: sentinel-core
+    restart: unless-stopped
+    environment:
+      SENTINEL_DB_JDBC_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-sentinel}
+      SENTINEL_DB_USERNAME: ${POSTGRES_USER:-sentinel}
+      SENTINEL_DB_PASSWORD: ${POSTGRES_PASSWORD:-sentinel}
+      JWT_ISSUER: ${JWT_ISSUER:-sentinel-core}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-sentinel-api}
+      AUTH_ACCESS_TOKEN_MINUTES: ${AUTH_ACCESS_TOKEN_MINUTES:-15}
+      AUTH_REFRESH_TOKEN_DAYS: ${AUTH_REFRESH_TOKEN_DAYS:-30}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      SENTINEL_INGESTION_TOKEN: ${SENTINEL_INGESTION_TOKEN:-dev-ingestion-token}
+    ports:
+      - "${CORE_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/q/health/ready || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  ingestion:
+    build:
+      context: ./services/ingestion/go
+    container_name: sentinel-ingestion
+    restart: unless-stopped
+    environment:
+      CORE_URL: http://core:8080
+      SENTINEL_INGESTION_TOKEN: ${SENTINEL_INGESTION_TOKEN:-dev-ingestion-token}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      POLL_INTERVAL: ${POLL_INTERVAL:-60s}
+    depends_on:
+      core:
+        condition: service_healthy
+
 volumes:
   postgres_data:

@@ -70,9 +70,18 @@ public class PanacheProjectRepository implements ProjectRepository {
             panacheRepo.persist(entity);
         } else {
             entity.name = project.getName();
+            entity.githubRepo = project.getGithubRepo();
             panacheRepo.persist(entity);
         }
         return entity.toDomain();
+    }
+
+    @Override
+    public List<Project> findAllWithGithubRepo() {
+        return panacheRepo.list("githubRepo is not null and githubRepo <> ''")
+                .stream()
+                .map(ProjectJpaEntity::toDomain)
+                .toList();
     }
 
     @Override

@@ -3,7 +3,6 @@ package com.sentinel.core.adapter.out.memory;
 import com.sentinel.core.domain.common.PageResult;
 import com.sentinel.core.domain.project.Project;
 import com.sentinel.core.domain.project.ProjectRepository;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -49,6 +48,13 @@ public class InMemoryProjectRepository implements ProjectRepository {
     @Override
     public boolean existsById(UUID id) {
         return store.containsKey(id);
+    }
+
+    @Override
+    public List<Project> findAllWithGithubRepo() {
+        return store.values().stream()
+                .filter(p -> p.getGithubRepo() != null && !p.getGithubRepo().isBlank())
+                .toList();
     }
 
     public void clear() {
