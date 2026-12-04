@@ -114,14 +114,14 @@ jobs:
           java-version: '21'
           cache: maven
 
-      - name: Testar projetos Maven
+      - name: Lint (Checkstyle), build e testes Maven
         shell: bash
         run: |
           set -euo pipefail
           while IFS= read -r -d '' pom; do
             directory=$(dirname "$pom")
-            echo "Testando $directory"
-            (cd "$directory" && mvn -B -ntp test)
+            echo "Validando $directory"
+            (cd "$directory" && mvn -B -ntp verify)
           done < <(find . -path './.git' -prune -o -name pom.xml -print0)
 
   gradle:
@@ -172,9 +172,21 @@ jobs:
             )
           done < <(find . -path './.git' -prune -o -path '*/node_modules' -prune -o -name package.json -print0)
 
+  docker:
+    needs: detect
+    if: needs.detect.outputs.maven == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validar compose e construir imagens
+        run: |
+          set -euo pipefail
+          docker compose config -q
+          docker compose build
+
   ci:
     if: always()
-    needs: [repository, detect, go, maven, gradle, frontend]
+    needs: [repository, detect, go, maven, gradle, frontend, docker]
     runs-on: ubuntu-latest
     steps:
       - name: Verificar resultados

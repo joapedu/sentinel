@@ -28,6 +28,9 @@ public class ProjectJpaEntity {
     @Column(name = "created_at", nullable = false)
     public Instant createdAt;
 
+    @Column(name = "github_repo", length = 200)
+    public String githubRepo;
+
     public ProjectJpaEntity() {
     }
 
@@ -39,10 +42,12 @@ public class ProjectJpaEntity {
     }
 
     public Project toDomain() {
-        return new Project(this.id, this.name, this.owner.id, this.createdAt);
+        return new Project(this.id, this.name, this.owner.id, this.createdAt, this.githubRepo);
     }
 
     public static ProjectJpaEntity fromDomain(Project domain, User owner) {
-        return new ProjectJpaEntity(domain.getId(), domain.getName(), owner, domain.getCreatedAt());
+        ProjectJpaEntity entity = new ProjectJpaEntity(domain.getId(), domain.getName(), owner, domain.getCreatedAt());
+        entity.githubRepo = domain.getGithubRepo();
+        return entity;
     }
 }
