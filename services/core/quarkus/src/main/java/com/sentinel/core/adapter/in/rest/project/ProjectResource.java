@@ -1,5 +1,6 @@
 package com.sentinel.core.adapter.in.rest.project;
 
+import com.sentinel.core.application.project.CreateProjectUseCase;
 import com.sentinel.core.application.project.GetProjectUseCase;
 import com.sentinel.core.application.project.ListProjectsUseCase;
 import com.sentinel.core.auth.InvalidCredentialsException;
@@ -9,12 +10,19 @@ import io.quarkus.security.Authenticated;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DefaultValue;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.UriInfo;
+import java.net.URI;
 import java.util.UUID;
 import org.eclipse.microprofile.jwt.JsonWebToken;
 import org.eclipse.microprofile.openapi.annotations.Operation;
@@ -38,6 +46,25 @@ public class ProjectResource {
 
     @Inject
     GetProjectUseCase getProjectUseCase;
+
+    @Inject
+    CreateProjectUseCase createProjectUseCase;
+
+    @Context
+    UriInfo uriInfo;
+
+    @POST
+    @Operation(summary = "Cadastrar projeto", description = "Cadastra um projeto do usuário autenticado, opcionalmente ligado a um repositório GitHub (owner/repo) para coleta.")
+    @APIResponses({
+            @APIResponse(responseCode = "201", description = "Projeto criado"),
+            @APIResponse(responseCode = "400", description = "Dados inválidos"),
+            @APIResponse(responseCode = "401", description = "Token JWT ausente ou inválido")
+    })
+    public Response create(@Valid @NotNull ProjectDtos.CreateProjectRequest request) {
+        Project project = createProjectUseCase.execute(currentUserId(), request.name(), request.githubRepo());
+        URI location = uriInfo.getBaseUriBuilder().path("api/v1/projects").path(project.getId().toString()).build();
+        return Response.created(location).entity(ProjectDtos.ProjectResponse.from(project)).build();
+    }
 
     @GET
     @Operation(summary = "Listar projetos", description = "Retorna lista paginada dos projetos pertencentes ao usuário autenticado, com filtro opcional por nome.")

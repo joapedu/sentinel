@@ -1,12 +1,9 @@
 package com.sentinel.core.adapter.in.rest.project;
 
 import static io.restassured.RestAssured.given;
-import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
-import static org.hamcrest.Matchers.not;
 
-import com.sentinel.core.adapter.out.persistence.entity.ProjectJpaEntity;
 import com.sentinel.core.adapter.out.persistence.repository.PanacheProjectRepository;
 import com.sentinel.core.auth.User;
 import com.sentinel.core.domain.project.Project;
