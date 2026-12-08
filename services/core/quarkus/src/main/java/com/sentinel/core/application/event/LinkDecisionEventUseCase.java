@@ -1,8 +1,10 @@
 package com.sentinel.core.application.event;
 
+import com.sentinel.core.domain.common.exception.DuplicateResourceException;
 import com.sentinel.core.domain.common.exception.ResourceNotFoundException;
 import com.sentinel.core.domain.decision.TechnicalDecisionRepository;
 import com.sentinel.core.domain.event.DecisionEventLinkRepository;
+import com.sentinel.core.domain.event.LinkedEvent;
 import com.sentinel.core.domain.event.ProjectEvent;
 import com.sentinel.core.domain.event.ProjectEventRepository;
 import com.sentinel.core.domain.project.ProjectRepository;
@@ -11,6 +13,11 @@ import jakarta.inject.Inject;
 import java.util.List;
 import java.util.UUID;
 
+/**
+ * A8 vincular_evento — decisão e evento do mesmo projeto, sem repetir o vínculo (R6).
+ * A PK composta impede o vínculo duplicado e o trigger recusa evento de outro projeto; o
+ * histórico EVENTO_VINCULADO é gravado por trigger na mesma transação.
+ */
 @ApplicationScoped
 public class LinkDecisionEventUseCase {
     private final ProjectRepository projectRepository;
@@ -31,18 +38,19 @@ public class LinkDecisionEventUseCase {
         this.linkRepository = linkRepository;
     }
 
-    /** Vincula (de forma idempotente) um evento do projeto a uma decisão técnica. */
     public ProjectEvent link(UUID projectId, UUID decisionId, UUID eventId, UUID ownerId) {
         requireDecision(projectId, decisionId, ownerId);
         ProjectEvent event = eventRepository.findByIdAndProjectId(eventId, projectId)
                 .orElseThrow(() -> new ResourceNotFoundException("Evento não encontrado com id: " + eventId));
-        linkRepository.link(decisionId, eventId);
+        if (!linkRepository.link(decisionId, eventId)) {
+            throw new DuplicateResourceException("O evento já está vinculado a esta decisão");
+        }
         return event;
     }
 
-    public List<ProjectEvent> list(UUID projectId, UUID decisionId, UUID ownerId) {
+    public List<LinkedEvent> list(UUID projectId, UUID decisionId, UUID ownerId) {
         requireDecision(projectId, decisionId, ownerId);
-        return linkRepository.findEventsByDecisionId(decisionId);
+        return linkRepository.findLinkedEvents(decisionId);
     }
 
     private void requireDecision(UUID projectId, UUID decisionId, UUID ownerId) {

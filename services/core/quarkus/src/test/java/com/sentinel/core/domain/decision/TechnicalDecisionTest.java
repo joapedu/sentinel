@@ -46,4 +46,25 @@ class TechnicalDecisionTest {
     void throwsExceptionOnInvalidDecisionStatus() {
         assertThrows(IllegalArgumentException.class, () -> DecisionStatus.fromString("INVALID_STATUS"));
     }
+
+    @Test
+    void updatesOnlyInformedFieldsAndRequiresAtLeastOne() {
+        TechnicalDecision decision = TechnicalDecision.create(
+                UUID.randomUUID(), "Adotar PostgreSQL", "Contexto inicial", "Justificativa inicial",
+                DecisionStatus.ACCEPTED, "Lucas", LocalDate.of(2026, 10, 1));
+
+        decision.update(null, "  Novo contexto  ", null);
+
+        assertEquals("Adotar PostgreSQL", decision.getTitle());
+        assertEquals("Novo contexto", decision.getContext());
+        assertEquals("Justificativa inicial", decision.getDescription());
+        assertThrows(IllegalArgumentException.class, () -> decision.update(null, null, null));
+    }
+
+    @Test
+    void rejectsDecisionDateInTheFuture() {
+        assertThrows(IllegalArgumentException.class, () -> TechnicalDecision.create(
+                UUID.randomUUID(), "Título válido", "Justificativa", DecisionStatus.PROPOSED, "Lucas",
+                LocalDate.now().plusDays(1)));
+    }
 }

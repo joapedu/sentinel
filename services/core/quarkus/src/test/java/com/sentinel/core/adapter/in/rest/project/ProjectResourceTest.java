@@ -4,15 +4,13 @@ import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 
-import com.sentinel.core.adapter.out.persistence.repository.PanacheProjectRepository;
 import com.sentinel.core.auth.User;
 import com.sentinel.core.domain.project.Project;
-import io.quarkus.elytron.security.common.BcryptUtil;
+import com.sentinel.core.support.TestData;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.http.ContentType;
-import io.smallrye.jwt.build.Jwt;
 import jakarta.inject.Inject;
-import jakarta.transaction.Transactional;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,33 +19,16 @@ import org.junit.jupiter.api.Test;
 class ProjectResourceTest {
 
     @Inject
-    PanacheProjectRepository projectRepository;
+    TestData testData;
 
     private String token;
-    private UUID userId;
     private Project project;
 
     @BeforeEach
-    @Transactional
     void setUp() {
-        User user = User.find("email", "project-test-user@example.com").firstResult();
-        if (user == null) {
-            user = new User();
-            user.email = "project-test-user@example.com";
-            user.passwordHash = BcryptUtil.bcryptHash("strong-pass-1234");
-            user.active = true;
-            user.persist();
-        }
-        userId = user.id;
-
-        token = Jwt.issuer("sentinel-core")
-                .audience("sentinel-api")
-                .subject(userId.toString())
-                .upn(user.email)
-                .sign();
-
-        Project domainProject = Project.create("Sentinel Core Test", userId);
-        project = projectRepository.save(domainProject);
+        User user = testData.user("project-test");
+        token = testData.token(user);
+        project = testData.project(user, "Sentinel Core Test");
     }
 
     @Test
@@ -100,5 +81,25 @@ class ProjectResourceTest {
                 .get("/api/v1/projects")
                 .then()
                 .statusCode(401);
+    }
+
+    @Test
+    void createsProjectWithDescriptionAndRejectsDuplicateName() {
+        String name = "Projeto único " + UUID.randomUUID().toString().substring(0, 8);
+        given().header("Authorization", "Bearer " + token)
+                .contentType(ContentType.JSON)
+                .body(Map.of("name", name, "description", "Memória técnica"))
+                .when().post("/api/v1/projects")
+                .then().statusCode(201)
+                .body("description", equalTo("Memória técnica"))
+                .body("repositoryCount", equalTo(0))
+                .body("decisionCount", equalTo(0));
+
+        given().header("Authorization", "Bearer " + token)
+                .contentType(ContentType.JSON)
+                .body(Map.of("name", name.toUpperCase()))
+                .when().post("/api/v1/projects")
+                .then().statusCode(409)
+                .body("type", equalTo("urn:sentinel:error:conflict"));
     }
 }

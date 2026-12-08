@@ -37,13 +37,15 @@ public class AuthService {
     EntityManager entityManager;
 
     @Transactional
-    public AuthDtos.TokenResponse register(AuthDtos.Credentials credentials) {
+    public AuthDtos.TokenResponse register(AuthDtos.RegisterRequest credentials) {
         String email = normalizeEmail(credentials.email());
         if (User.find("email", email).firstResult() != null) {
             throw new EmailAlreadyRegisteredException();
         }
         User user = new User();
         user.email = email;
+        user.name = credentials.name() == null || credentials.name().isBlank()
+                ? User.defaultName(email) : credentials.name().trim();
         user.passwordHash = BcryptUtil.bcryptHash(credentials.password());
         try {
             user.persist();
@@ -88,14 +90,19 @@ RefreshSession session = RefreshSession.find("tokenHash", sha256(rawToken)).with
         }
     }
 
-    public String issueAccessToken(User user) {
+    /**
+     * Emite o access token com o claim {@code sid} (id da sessão). Em toda requisição o
+     * {@link SessionValidator} confere essa sessão, então o logout encerra o acesso na hora (R8).
+     */
+    public String issueAccessToken(User user, UUID sessionId) {
         Instant now = Instant.now();
         return Jwt.subject(user.id.toString())
-            .issuer(issuer)
-            .audience(audience)
+                .issuer(issuer)
+                .audience(audience)
                 .issuedAt(now)
                 .expiresAt(now.plus(Duration.ofMinutes(accessTokenMinutes)))
                 .claim("jti", UUID.randomUUID().toString())
+                .claim(SessionValidator.SESSION_CLAIM, sessionId.toString())
                 .sign();
     }
 
@@ -107,7 +114,7 @@ RefreshSession session = RefreshSession.find("tokenHash", sha256(rawToken)).with
         session.tokenHash = sha256(rawRefresh);
         session.expiresAt = Instant.now().plus(Duration.ofDays(refreshTokenDays));
         session.persist();
-        return new AuthDtos.TokenResponse(issueAccessToken(user), rawRefresh, "Bearer",
+        return new AuthDtos.TokenResponse(issueAccessToken(user, session.id), rawRefresh, "Bearer",
                 accessTokenMinutes * 60, AuthDtos.PublicUser.from(user));
     }
 

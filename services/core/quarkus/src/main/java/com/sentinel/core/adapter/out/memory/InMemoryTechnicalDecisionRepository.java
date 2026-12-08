@@ -4,11 +4,13 @@ import com.sentinel.core.domain.common.PageResult;
 import com.sentinel.core.domain.decision.DecisionStatus;
 import com.sentinel.core.domain.decision.TechnicalDecision;
 import com.sentinel.core.domain.decision.TechnicalDecisionRepository;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 public class InMemoryTechnicalDecisionRepository implements TechnicalDecisionRepository {
     private final Map<UUID, TechnicalDecision> store = new ConcurrentHashMap<>();
@@ -55,6 +57,27 @@ public class InMemoryTechnicalDecisionRepository implements TechnicalDecisionRep
         List<TechnicalDecision> pageItems = filtered.subList(fromIndex, toIndex);
 
         return PageResult.of(pageItems, page, size, total);
+    }
+
+    @Override
+    public TechnicalDecision saveWithLinks(TechnicalDecision decision, Collection<UUID> eventIds) {
+        return save(decision);
+    }
+
+    @Override
+    public Optional<TechnicalDecision> updateContent(UUID decisionId, UUID projectId, String title, String context,
+                                                     String description) {
+        return findByIdAndProjectId(decisionId, projectId).map(d -> {
+            d.update(title, context, description);
+            return d;
+        });
+    }
+
+    @Override
+    public Map<UUID, Long> countByProjectIds(Collection<UUID> projectIds) {
+        return store.values().stream()
+                .filter(d -> projectIds.contains(d.getProjectId()))
+                .collect(Collectors.groupingBy(TechnicalDecision::getProjectId, Collectors.counting()));
     }
 
     public void clear() {

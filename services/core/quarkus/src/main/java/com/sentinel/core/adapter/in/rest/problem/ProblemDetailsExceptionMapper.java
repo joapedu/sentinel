@@ -2,6 +2,11 @@ package com.sentinel.core.adapter.in.rest.problem;
 
 import com.sentinel.core.auth.EmailAlreadyRegisteredException;
 import com.sentinel.core.auth.InvalidCredentialsException;
+import com.sentinel.core.domain.common.exception.BusinessRuleViolationException;
+import com.sentinel.core.domain.common.exception.CollectorUnavailableException;
+import com.sentinel.core.domain.common.exception.DuplicateResourceException;
+import com.sentinel.core.domain.common.exception.SyncInProgressException;
+import com.sentinel.core.domain.common.exception.InvalidRepositoryException;
 import com.sentinel.core.domain.common.exception.ResourceNotFoundException;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
@@ -16,6 +21,9 @@ import java.util.List;
 @Provider
 @Produces(ProblemDetails.MEDIA_TYPE)
 public class ProblemDetailsExceptionMapper implements ExceptionMapper<Throwable> {
+
+    private static final int UNPROCESSABLE_CONTENT = 422;
+    private static final String RETRY_AFTER_SECONDS = "30";
 
     @Override
     public Response toResponse(Throwable exception) {
@@ -38,6 +46,59 @@ public class ProblemDetailsExceptionMapper implements ExceptionMapper<Throwable>
                     invalidParams
             );
             return buildResponse(Response.Status.BAD_REQUEST, problem);
+        }
+
+        if (exception instanceof CollectorUnavailableException cue) {
+            ProblemDetails problem = ProblemDetails.of(
+                    "urn:sentinel:error:collector-unavailable",
+                    "Service Unavailable",
+                    Response.Status.SERVICE_UNAVAILABLE.getStatusCode(),
+                    cue.getMessage()
+            );
+            return Response.fromResponse(buildResponse(Response.Status.SERVICE_UNAVAILABLE, problem))
+                    .header("Retry-After", RETRY_AFTER_SECONDS)
+                    .build();
+        }
+
+        if (exception instanceof DuplicateResourceException dre) {
+            ProblemDetails problem = ProblemDetails.of(
+                    "urn:sentinel:error:conflict",
+                    "Conflict",
+                    Response.Status.CONFLICT.getStatusCode(),
+                    dre.getMessage()
+            );
+            return buildResponse(Response.Status.CONFLICT, problem);
+        }
+
+        if (exception instanceof SyncInProgressException sie) {
+            ProblemDetails problem = ProblemDetails.of(
+                    "urn:sentinel:error:sync-in-progress",
+                    "Conflict",
+                    Response.Status.CONFLICT.getStatusCode(),
+                    sie.getMessage()
+            );
+            return buildResponse(Response.Status.CONFLICT, problem);
+        }
+
+        if (exception instanceof BusinessRuleViolationException bre) {
+            ProblemDetails problem = ProblemDetails.withViolations(
+                    "urn:sentinel:error:business-rule",
+                    "Unprocessable Content",
+                    UNPROCESSABLE_CONTENT,
+                    bre.getMessage(),
+                    List.of(new ProblemDetails.InvalidParam(bre.getField(), bre.getMessage()))
+            );
+            return buildResponse(UNPROCESSABLE_CONTENT, problem);
+        }
+
+        if (exception instanceof InvalidRepositoryException ire) {
+            ProblemDetails problem = ProblemDetails.of(
+                    "urn:sentinel:error:invalid-repository",
+                    "Unprocessable Content",
+                    UNPROCESSABLE_CONTENT,
+                    ire.getMessage()
+            );
+            return buildResponse(UNPROCESSABLE_CONTENT, problem);
         }
 
         if (exception instanceof ResourceNotFoundException rnfe) {
@@ -101,6 +162,10 @@ public class ProblemDetailsExceptionMapper implements ExceptionMapper<Throwable>
     }
 
     private Response buildResponse(Response.Status status, ProblemDetails problem) {
+        return buildResponse(status.getStatusCode(), problem);
+    }
+
+    private Response buildResponse(int status, ProblemDetails problem) {
         return Response.status(status)
                 .type(ProblemDetails.MEDIA_TYPE)
                 .header("Content-Type", ProblemDetails.MEDIA_TYPE)

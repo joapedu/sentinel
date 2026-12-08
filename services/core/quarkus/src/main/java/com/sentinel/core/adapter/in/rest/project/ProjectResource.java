@@ -1,17 +1,15 @@
 package com.sentinel.core.adapter.in.rest.project;
 
+import com.sentinel.core.adapter.in.rest.support.CurrentUser;
 import com.sentinel.core.application.project.CreateProjectUseCase;
-import com.sentinel.core.application.project.GetProjectUseCase;
-import com.sentinel.core.application.project.ListProjectsUseCase;
-import com.sentinel.core.auth.InvalidCredentialsException;
-import com.sentinel.core.domain.common.PageResult;
+import com.sentinel.core.application.project.ProjectOverviewUseCase;
 import com.sentinel.core.domain.project.Project;
 import io.quarkus.security.Authenticated;
 import jakarta.inject.Inject;
-import jakarta.ws.rs.Consumes;
-import jakarta.ws.rs.DefaultValue;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
@@ -35,17 +33,14 @@ import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 @Authenticated
 @Consumes(MediaType.APPLICATION_JSON)
 @Produces({MediaType.APPLICATION_JSON, "application/problem+json"})
-@Tag(name = "Projects", description = "Operações de consulta de projetos do usuário autenticado")
+@Tag(name = "Projects", description = "Projetos do usuário autenticado")
 public class ProjectResource {
 
     @Inject
     JsonWebToken token;
 
     @Inject
-    ListProjectsUseCase listProjectsUseCase;
-
-    @Inject
-    GetProjectUseCase getProjectUseCase;
+    ProjectOverviewUseCase projectOverviewUseCase;
 
     @Inject
     CreateProjectUseCase createProjectUseCase;
@@ -54,22 +49,33 @@ public class ProjectResource {
     UriInfo uriInfo;
 
     @POST
-    @Operation(summary = "Cadastrar projeto", description = "Cadastra um projeto do usuário autenticado, opcionalmente ligado a um repositório GitHub (owner/repo) para coleta.")
+    @Operation(summary = "Cadastrar projeto (A4)",
+            description = "Cadastra um projeto do usuário. O nome não se repete entre os projetos do mesmo dono."
+                    + " Opcionalmente já vincula um repositório público do GitHub (owner/repo), validado antes de gravar.")
     @APIResponses({
             @APIResponse(responseCode = "201", description = "Projeto criado"),
             @APIResponse(responseCode = "400", description = "Dados inválidos"),
-            @APIResponse(responseCode = "401", description = "Token JWT ausente ou inválido")
+            @APIResponse(responseCode = "401", description = "Token JWT ausente ou inválido"),
+            @APIResponse(responseCode = "404", description = "Repositório inexistente no GitHub"),
+            @APIResponse(responseCode = "409", description = "Já existe um projeto com esse nome"),
+            @APIResponse(responseCode = "422", description = "Repositório privado"),
+            @APIResponse(responseCode = "503", description = "Coletor indisponível para validar o repositório")
     })
     public Response create(@Valid @NotNull ProjectDtos.CreateProjectRequest request) {
-        Project project = createProjectUseCase.execute(currentUserId(), request.name(), request.githubRepo());
+        UUID userId = CurrentUser.id(token);
+        Project project = createProjectUseCase.execute(userId, request.name(), request.description(),
+                request.githubRepo());
         URI location = uriInfo.getBaseUriBuilder().path("api/v1/projects").path(project.getId().toString()).build();
-        return Response.created(location).entity(ProjectDtos.ProjectResponse.from(project)).build();
+        return Response.created(location)
+                .entity(ProjectDtos.ProjectResponse.from(projectOverviewUseCase.of(project)))
+                .build();
     }
 
     @GET
-    @Operation(summary = "Listar projetos", description = "Retorna lista paginada dos projetos pertencentes ao usuário autenticado, com filtro opcional por nome.")
+    @Operation(summary = "Listar projetos (C6)",
+            description = "Projetos do usuário com a quantidade de repositórios e de decisões, com filtro por nome.")
     @APIResponses({
-            @APIResponse(responseCode = "200", description = "Lista paginada de projetos retornada com sucesso"),
+            @APIResponse(responseCode = "200", description = "Lista paginada de projetos"),
             @APIResponse(responseCode = "401", description = "Token JWT ausente ou inválido")
     })
     public ProjectDtos.ProjectPageResponse list(
@@ -77,34 +83,18 @@ public class ProjectResource {
             @Parameter(description = "Tamanho da página (máx. 100)") @QueryParam("size") @DefaultValue("10") int size,
             @Parameter(description = "Filtro parcial pelo nome do projeto") @QueryParam("name") String name
     ) {
-        UUID userId = currentUserId();
-        PageResult<Project> result = listProjectsUseCase.execute(userId, name, page, size);
-        return ProjectDtos.ProjectPageResponse.from(result);
+        return ProjectDtos.ProjectPageResponse.from(projectOverviewUseCase.list(CurrentUser.id(token), name, page, size));
     }
 
     @GET
     @Path("/{id}")
-    @Operation(summary = "Buscar projeto por ID", description = "Retorna os detalhes de um projeto específico pertencente ao usuário autenticado.")
+    @Operation(summary = "Buscar projeto por ID")
     @APIResponses({
-            @APIResponse(responseCode = "200", description = "Projeto encontrado com sucesso"),
+            @APIResponse(responseCode = "200", description = "Projeto encontrado"),
             @APIResponse(responseCode = "401", description = "Token JWT ausente ou inválido"),
             @APIResponse(responseCode = "404", description = "Projeto não encontrado para este usuário")
     })
     public ProjectDtos.ProjectResponse getById(@Parameter(description = "ID do projeto") @PathParam("id") UUID id) {
-        UUID userId = currentUserId();
-        Project project = getProjectUseCase.execute(id, userId);
-        return ProjectDtos.ProjectResponse.from(project);
-    }
-
-    private UUID currentUserId() {
-        String subject = token != null ? token.getSubject() : null;
-        if (subject == null || subject.isBlank()) {
-            throw new InvalidCredentialsException();
-        }
-        try {
-            return UUID.fromString(subject);
-        } catch (IllegalArgumentException e) {
-            throw new InvalidCredentialsException();
-        }
+        return ProjectDtos.ProjectResponse.from(projectOverviewUseCase.get(id, CurrentUser.id(token)));
     }
 }

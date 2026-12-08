@@ -2,40 +2,31 @@
 package config
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"time"
 )
 
-// Config reúne os parâmetros de execução do serviço de ingestão.
+// Config reúne os parâmetros de execução do serviço coletor.
 type Config struct {
-	CoreURL        string
-	IngestionToken string
-	GitHubToken    string
-	GitHubAPIURL   string
-	PollInterval   time.Duration
-	// Lookback é a janela usada na primeira coleta de um projeto sem eventos.
-	Lookback time.Duration
+	// GRPCAddr é o endereço em que o servidor gRPC escuta (ex.: ":9090").
+	GRPCAddr string
+	// GitHubToken é opcional; eleva o limite de 60 para 5000 requisições/hora.
+	GitHubToken  string
+	GitHubAPIURL string
+	// ShutdownTimeout limita a espera pelas chamadas em andamento no encerramento.
+	ShutdownTimeout time.Duration
 }
 
-// Load monta a configuração; falha se algo obrigatório estiver ausente.
+// Load monta a configuração; falha se algum valor for inválido.
 func Load() (Config, error) {
 	cfg := Config{
-		CoreURL:        getenv("CORE_URL", "http://localhost:8080"),
-		IngestionToken: os.Getenv("SENTINEL_INGESTION_TOKEN"),
-		GitHubToken:    os.Getenv("GITHUB_TOKEN"),
-		GitHubAPIURL:   getenv("GITHUB_API_URL", "https://api.github.com"),
+		GRPCAddr:     getenv("GRPC_ADDR", ":9090"),
+		GitHubToken:  os.Getenv("GITHUB_TOKEN"),
+		GitHubAPIURL: getenv("GITHUB_API_URL", "https://api.github.com"),
 	}
-	if cfg.IngestionToken == "" {
-		return Config{}, errors.New("SENTINEL_INGESTION_TOKEN é obrigatório")
-	}
-
 	var err error
-	if cfg.PollInterval, err = duration("POLL_INTERVAL", 60*time.Second); err != nil {
-		return Config{}, err
-	}
-	if cfg.Lookback, err = duration("INITIAL_LOOKBACK", 30*24*time.Hour); err != nil {
+	if cfg.ShutdownTimeout, err = duration("SHUTDOWN_TIMEOUT", 10*time.Second); err != nil {
 		return Config{}, err
 	}
 	return cfg, nil

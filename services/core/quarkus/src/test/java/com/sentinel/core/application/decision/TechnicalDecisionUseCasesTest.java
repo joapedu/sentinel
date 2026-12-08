@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.sentinel.core.adapter.out.memory.InMemoryProjectEventRepository;
 import com.sentinel.core.adapter.out.memory.InMemoryProjectRepository;
 import com.sentinel.core.adapter.out.memory.InMemoryTechnicalDecisionRepository;
 import com.sentinel.core.domain.common.PageResult;
@@ -28,7 +29,8 @@ class TechnicalDecisionUseCasesTest {
     void setUp() {
         projectRepository = new InMemoryProjectRepository();
         decisionRepository = new InMemoryTechnicalDecisionRepository();
-        createUseCase = new CreateDecisionUseCase(projectRepository, decisionRepository);
+        createUseCase = new CreateDecisionUseCase(projectRepository, decisionRepository,
+                new InMemoryProjectEventRepository(repositoryId -> null));
         listUseCase = new ListDecisionsUseCase(projectRepository, decisionRepository);
         getUseCase = new GetDecisionUseCase(projectRepository, decisionRepository);
     }

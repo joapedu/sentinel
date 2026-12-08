@@ -1,15 +1,15 @@
 package com.sentinel.core.adapter.in.rest.event;
 
 import com.sentinel.core.application.event.IngestEventsUseCase;
-import com.sentinel.core.application.event.ListIngestionTargetsUseCase;
 import com.sentinel.core.domain.common.PageResult;
+import com.sentinel.core.domain.event.EventState;
 import com.sentinel.core.domain.event.EventType;
+import com.sentinel.core.domain.event.LinkedEvent;
+import com.sentinel.core.domain.event.PendingEvent;
 import com.sentinel.core.domain.event.ProjectEvent;
-import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotEmpty;
+import com.sentinel.core.domain.history.HistoryAction;
+import com.sentinel.core.domain.history.HistoryEntry;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -19,60 +19,54 @@ public final class EventDtos {
     private EventDtos() {
     }
 
-    @Schema(name = "IngestEventItem", description = "Evento normalizado coletado de uma fonte externa")
-    public record IngestEventItem(
-            @NotNull(message = "O tipo é obrigatório") EventType type,
-            @NotBlank(message = "O id externo é obrigatório") @Size(max = 100) String externalId,
-            @NotBlank(message = "O título é obrigatório") @Size(max = 500) String title,
-            @Size(max = 120) String author,
-            @Size(max = 500) String url,
-            @Size(max = 30) String state,
-            @NotNull(message = "A data do evento é obrigatória") Instant occurredAt,
-            Instant sourceUpdatedAt
+    @Schema(name = "SyncResponse", description = "Resultado da sincronização do histórico com o GitHub")
+    public record SyncResponse(
+            @Schema(description = "Eventos gravados nesta sincronização") int received,
+            @Schema(description = "Eventos novos") int created,
+            @Schema(description = "Eventos já conhecidos e atualizados") int updated
     ) {
-        public ProjectEvent toDomain(UUID projectId) {
-            return ProjectEvent.create(projectId, type, externalId, title, author, url, state, occurredAt, sourceUpdatedAt);
+        public static SyncResponse from(IngestEventsUseCase.Result result) {
+            return new SyncResponse(result.received(), result.created(), result.updated());
         }
     }
 
-    @Schema(name = "IngestEventsRequest", description = "Lote de eventos para ingestão idempotente")
-    public record IngestEventsRequest(
-            @NotEmpty(message = "Informe ao menos um evento")
-            @Size(max = 500, message = "No máximo 500 eventos por requisição")
-            List<@Valid @NotNull IngestEventItem> events
-    ) {
-    }
-
-    @Schema(name = "IngestEventsResponse", description = "Resultado da ingestão")
-    public record IngestEventsResponse(int received, int created, int updated) {
-        public static IngestEventsResponse from(IngestEventsUseCase.Result result) {
-            return new IngestEventsResponse(result.received(), result.created(), result.updated());
-        }
-    }
-
-    @Schema(name = "IngestionTargetResponse", description = "Projeto com repositório a ser coletado")
-    public record IngestionTargetResponse(UUID projectId, String githubRepo, Instant lastSyncedAt) {
-        public static IngestionTargetResponse from(ListIngestionTargetsUseCase.Target target) {
-            return new IngestionTargetResponse(target.projectId(), target.githubRepo(), target.lastSyncedAt());
-        }
-    }
-
-    @Schema(name = "ProjectEventResponse", description = "Evento técnico (issue, pull request ou commit) do projeto")
+    @Schema(name = "ProjectEventResponse", description = "Evento técnico (issue, pull request ou commit)")
     public record ProjectEventResponse(
             UUID id,
-            UUID projectId,
+            UUID repositoryId,
+            EventType type,
+            @Schema(description = "Número da issue/PR ou SHA do commit") String externalId,
+            String title,
+            String description,
+            String author,
+            String url,
+            @Schema(description = "ABERTO, FECHADO ou MESCLADO; nulo para commits") EventState state,
+            Instant occurredAt
+    ) {
+        public static ProjectEventResponse from(ProjectEvent e) {
+            return new ProjectEventResponse(
+                    e.getId(), e.getRepositoryId(), e.getType(), e.getExternalId(), e.getTitle(),
+                    e.getDescription(), e.getAuthor(), e.getUrl(), e.getState(), e.getOccurredAt());
+        }
+    }
+
+    @Schema(name = "LinkedEventResponse", description = "Evento ligado a uma decisão (C2)")
+    public record LinkedEventResponse(
+            UUID id,
+            @Schema(example = "joapedu/sentinel") String repository,
             EventType type,
             String externalId,
             String title,
             String author,
             String url,
-            String state,
-            Instant occurredAt
+            EventState state,
+            Instant occurredAt,
+            @Schema(description = "Quando o vínculo foi criado") Instant linkedAt
     ) {
-        public static ProjectEventResponse from(ProjectEvent e) {
-            return new ProjectEventResponse(
-                    e.getId(), e.getProjectId(), e.getType(), e.getExternalId(), e.getTitle(),
-                    e.getAuthor(), e.getUrl(), e.getState(), e.getOccurredAt());
+        public static LinkedEventResponse from(LinkedEvent linked) {
+            ProjectEvent e = linked.event();
+            return new LinkedEventResponse(e.getId(), linked.repository(), e.getType(), e.getExternalId(),
+                    e.getTitle(), e.getAuthor(), e.getUrl(), e.getState(), e.getOccurredAt(), linked.linkedAt());
         }
     }
 
@@ -91,7 +85,51 @@ public final class EventDtos {
         }
     }
 
-    @Schema(name = "LinkEventRequest", description = "Vínculo de um evento a uma decisão técnica")
+    @Schema(name = "PendingEventResponse", description = "PR mesclado sem decisão ligada (C5)")
+    public record PendingEventResponse(
+            UUID eventId,
+            String repository,
+            @Schema(description = "Número do PR") String number,
+            String title,
+            String author,
+            Instant occurredAt,
+            String url
+    ) {
+        public static PendingEventResponse from(PendingEvent p) {
+            return new PendingEventResponse(p.eventId(), p.repository(), p.number(), p.title(), p.author(),
+                    p.occurredAt(), p.url());
+        }
+    }
+
+    @Schema(name = "HistoryEntryResponse", description = "Ação registrada na linha do tempo do projeto (C3)")
+    public record HistoryEntryResponse(
+            UUID id,
+            HistoryAction action,
+            String description,
+            @Schema(description = "Detalhes em JSON (valores antigos, totais da sincronização)") String details,
+            Instant createdAt
+    ) {
+        public static HistoryEntryResponse from(HistoryEntry h) {
+            return new HistoryEntryResponse(h.id(), h.action(), h.description(), h.details(), h.createdAt());
+        }
+    }
+
+    @Schema(name = "TimelinePageResponse", description = "Linha do tempo paginada")
+    public record TimelinePageResponse(
+            List<HistoryEntryResponse> items,
+            int page,
+            int size,
+            long totalElements,
+            int totalPages
+    ) {
+        public static TimelinePageResponse from(PageResult<HistoryEntry> result) {
+            return new TimelinePageResponse(
+                    result.items().stream().map(HistoryEntryResponse::from).toList(),
+                    result.page(), result.size(), result.totalElements(), result.totalPages());
+        }
+    }
+
+    @Schema(name = "LinkEventRequest", description = "Vínculo de um evento a uma decisão técnica (A8)")
     public record LinkEventRequest(@NotNull(message = "O id do evento é obrigatório") UUID eventId) {
     }
 }

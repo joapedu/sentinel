@@ -18,6 +18,9 @@ public class User extends PanacheEntityBase {
     @Column(nullable = false, unique = true, length = 320)
     public String email;
 
+    @Column(nullable = false, length = 100)
+    public String name;
+
     @Column(name = "password_hash", nullable = false, length = 100)
     public String passwordHash;
 
@@ -35,5 +38,17 @@ public class User extends PanacheEntityBase {
         if (createdAt == null) {
             createdAt = Instant.now();
         }
+        if (name == null || name.isBlank()) {
+            name = defaultName(email);
+        }
+    }
+
+    /** Nome padrão quando o cadastro não informa um: a parte do email antes do @ (mínimo 2 caracteres). */
+    static String defaultName(String email) {
+        String local = email == null ? "" : email.split("@", 2)[0];
+        if (local.length() > 100) {
+            local = local.substring(0, 100);
+        }
+        return local.length() < 2 ? (local + "__").substring(0, 2) : local;
     }
 }

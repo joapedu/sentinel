@@ -1,5 +1,6 @@
 package com.sentinel.core.adapter.out.persistence.entity;
 
+import com.sentinel.core.domain.event.EventState;
 import com.sentinel.core.domain.event.EventType;
 import com.sentinel.core.domain.event.ProjectEvent;
 import jakarta.persistence.Column;
@@ -12,6 +13,10 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
+/**
+ * Tabela {@code project_events} (E4). A gravação é feita por SQL nativo (upsert com ON CONFLICT);
+ * a entidade é usada para leitura.
+ */
 @Entity
 @Table(name = "project_events")
 public class ProjectEventJpaEntity {
@@ -19,8 +24,8 @@ public class ProjectEventJpaEntity {
     public UUID id;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "project_id", nullable = false)
-    public ProjectJpaEntity project;
+    @JoinColumn(name = "repository_id", nullable = false)
+    public RepositoryJpaEntity repository;
 
     @Column(nullable = false, length = 30)
     public String type;
@@ -30,6 +35,9 @@ public class ProjectEventJpaEntity {
 
     @Column(nullable = false, length = 500)
     public String title;
+
+    @Column(columnDefinition = "TEXT")
+    public String description;
 
     @Column(length = 120)
     public String author;
@@ -55,36 +63,17 @@ public class ProjectEventJpaEntity {
     public ProjectEvent toDomain() {
         return new ProjectEvent(
                 id,
-                project.id,
+                repository.id,
                 EventType.valueOf(type),
                 externalId,
                 title,
+                description,
                 author,
                 url,
-                state,
+                state == null ? null : EventState.valueOf(state),
                 occurredAt,
                 sourceUpdatedAt,
                 createdAt
         );
-    }
-
-    public static ProjectEventJpaEntity fromDomain(ProjectEvent domain, ProjectJpaEntity project) {
-        ProjectEventJpaEntity entity = new ProjectEventJpaEntity();
-        entity.id = domain.getId();
-        entity.project = project;
-        entity.type = domain.getType().name();
-        entity.externalId = domain.getExternalId();
-        entity.createdAt = domain.getCreatedAt();
-        entity.apply(domain);
-        return entity;
-    }
-
-    public void apply(ProjectEvent domain) {
-        this.title = domain.getTitle();
-        this.author = domain.getAuthor();
-        this.url = domain.getUrl();
-        this.state = domain.getState();
-        this.occurredAt = domain.getOccurredAt();
-        this.sourceUpdatedAt = domain.getSourceUpdatedAt();
     }
 }

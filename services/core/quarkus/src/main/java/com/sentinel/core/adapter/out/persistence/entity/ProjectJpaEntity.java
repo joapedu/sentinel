@@ -12,6 +12,7 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
+/** Tabela {@code projects} (E2). */
 @Entity
 @Table(name = "projects")
 public class ProjectJpaEntity {
@@ -21,15 +22,15 @@ public class ProjectJpaEntity {
     @Column(nullable = false, length = 120)
     public String name;
 
+    @Column(length = 1000)
+    public String description;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "owner_id", nullable = false)
     public User owner;
 
     @Column(name = "created_at", nullable = false)
     public Instant createdAt;
-
-    @Column(name = "github_repo", length = 200)
-    public String githubRepo;
 
     public ProjectJpaEntity() {
     }
@@ -42,12 +43,12 @@ public class ProjectJpaEntity {
     }
 
     public Project toDomain() {
-        return new Project(this.id, this.name, this.owner.id, this.createdAt, this.githubRepo);
+        return new Project(this.id, this.name, this.owner.id, this.createdAt, this.description);
     }
 
     public static ProjectJpaEntity fromDomain(Project domain, User owner) {
         ProjectJpaEntity entity = new ProjectJpaEntity(domain.getId(), domain.getName(), owner, domain.getCreatedAt());
-        entity.githubRepo = domain.getGithubRepo();
+        entity.description = domain.getDescription();
         return entity;
     }
 }

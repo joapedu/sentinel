@@ -13,99 +13,86 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  BUF_VERSION: "1.50.0"
+  PROTOC_GEN_GO_VERSION: "v1.36.6"
+  PROTOC_GEN_GO_GRPC_VERSION: "v1.5.1"
+
 jobs:
-  # O repositório ainda pode conter apenas a estrutura inicial. Este job é o
-  # único obrigatório e evita que o CI dependa de módulos que ainda não foram
-  # implementados.
-  repository:
+  # Contrato Protobuf: lint (regras STANDARD + COMMENTS) e compatibilidade com a main.
+  buf:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Validar estrutura inicial
+        with:
+          fetch-depth: 0
+      # Só compara compatibilidade quando a branch de destino já tem o contrato.
+      - name: Contrato existe na branch de destino?
+        id: base
         run: |
-          set -euo pipefail
-          test -f README.md
-          test -d frontend
-          test -d services/core/quarkus
-          test -d services/ingestion/go
-          test -d infra/database
-          test -d infra/docker
-          test -d docs
-          echo "Estrutura inicial validada."
-
-  # Descobre o que já foi implementado antes de iniciar os jobs específicos.
-  # Assim, diretórios vazios ou contendo apenas .gitkeep não quebram o pipeline.
-  detect:
-    runs-on: ubuntu-latest
-    outputs:
-      go: ${{ steps.components.outputs.go }}
-      maven: ${{ steps.components.outputs.maven }}
-      gradle: ${{ steps.components.outputs.gradle }}
-      node: ${{ steps.components.outputs.node }}
-    steps:
-      - uses: actions/checkout@v4
-
-      - id: components
-        name: Detectar componentes implementados
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          if find services -name go.mod -print -quit | grep -q .; then
-            echo "go=true" >> "$GITHUB_OUTPUT"
+          if [ "${{ github.event_name }}" = pull_request ] && git cat-file -e "origin/${{ github.base_ref }}:buf.yaml" 2>/dev/null; then
+            echo "has_contract=true" >> "$GITHUB_OUTPUT"
           else
-            echo "go=false" >> "$GITHUB_OUTPUT"
+            echo "has_contract=false" >> "$GITHUB_OUTPUT"
           fi
+      - uses: bufbuild/buf-action@v1
+        with:
+          version: ${{ env.BUF_VERSION }}
+          lint: true
+          format: false
+          breaking: ${{ steps.base.outputs.has_contract == 'true' }}
+          breaking_against: "${{ github.event.repository.clone_url }}#branch=${{ github.base_ref }}"
+          push: false
+          pr_comment: false
 
-          if find . -path './.git' -prune -o -name pom.xml -print -quit | grep -q .; then
-            echo "maven=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "maven=false" >> "$GITHUB_OUTPUT"
-          fi
-
-          if find . -path './.git' -prune -o -name gradlew -type f -print -quit | grep -q .; then
-            echo "gradle=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "gradle=false" >> "$GITHUB_OUTPUT"
-          fi
-
-          if find . -path './.git' -prune -o -path '*/node_modules' -prune -o -name package.json -print -quit | grep -q .; then
-            echo "node=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "node=false" >> "$GITHUB_OUTPUT"
-          fi
-
+  # Serviço coletor (Go): gera os stubs a partir de protos/, depois formata, analisa e testa.
   go:
-    needs: detect
-    if: needs.detect.outputs.go == 'true'
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/ingestion/go
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version: stable
+          go-version-file: services/ingestion/go/go.mod
+          cache-dependency-path: services/ingestion/go/go.sum
+      - uses: bufbuild/buf-action@v1
+        with:
+          version: ${{ env.BUF_VERSION }}
+          setup_only: true
 
-      - name: Formatar, analisar e testar módulos Go
-        shell: bash
+      - name: Gerar stubs gRPC (buf generate)
+        working-directory: .
         run: |
-          set -euo pipefail
-          while IFS= read -r -d '' module; do
-            directory=$(dirname "$module")
-            echo "Validando $directory"
-            (
-              cd "$directory"
-              test -z "$(gofmt -l .)"
-              go vet ./...
-              go test ./...
-              go build ./...
-            )
-          done < <(find services -name go.mod -print0)
+          go install google.golang.org/protobuf/cmd/protoc-gen-go@${PROTOC_GEN_GO_VERSION}
+          go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@${PROTOC_GEN_GO_GRPC_VERSION}
+          buf generate
 
+      - name: go.mod e go.sum em dia
+        run: |
+          go mod tidy
+          git diff --exit-code -- go.mod go.sum
+
+      - name: gofmt
+        run: test -z "$(gofmt -l $(find . -name '*.go' -not -path './gen/*'))"
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: go test (com detector de corrida)
+        run: go test -race -count=1 ./...
+
+      - name: go build
+        run: go build ./...
+
+  # Serviço principal (Quarkus): Checkstyle, testes unitários, de arquitetura (ArchUnit) e de
+  # integração com PostgreSQL real (Dev Services/Testcontainers usa o Docker do runner).
   maven:
-    needs: detect
-    if: needs.detect.outputs.maven == 'true'
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/core/quarkus
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -113,80 +100,46 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+      - name: Lint (Checkstyle), build e testes
+        run: mvn -B -ntp verify
 
-      - name: Lint (Checkstyle), build e testes Maven
-        shell: bash
-        run: |
-          set -euo pipefail
-          while IFS= read -r -d '' pom; do
-            directory=$(dirname "$pom")
-            echo "Validando $directory"
-            (cd "$directory" && mvn -B -ntp verify)
-          done < <(find . -path './.git' -prune -o -name pom.xml -print0)
-
-  gradle:
-    needs: detect
-    if: needs.detect.outputs.gradle == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@v4
-
-      - name: Testar projetos Gradle
-        shell: bash
-        run: |
-          set -euo pipefail
-          while IFS= read -r -d '' wrapper; do
-            directory=$(dirname "$wrapper")
-            echo "Testando $directory"
-            (cd "$directory" && chmod +x ./gradlew && ./gradlew test)
-          done < <(find . -path './.git' -prune -o -name gradlew -type f -print0)
-
-  frontend:
-    needs: detect
-    if: needs.detect.outputs.node == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
-      - name: Instalar dependências e executar scripts disponíveis
-        shell: bash
-        run: |
-          set -euo pipefail
-          while IFS= read -r -d '' package; do
-            directory=$(dirname "$package")
-            echo "Validando $directory"
-            (
-              cd "$directory"
-              if [ -f package-lock.json ]; then npm ci; else npm install; fi
-              npm run lint --if-present
-              npm run test --if-present
-              npm run build --if-present
-            )
-          done < <(find . -path './.git' -prune -o -path '*/node_modules' -prune -o -name package.json -print0)
-
+  # Sobe o sistema do zero com docker compose e roda o smoke test ponta a ponta.
   docker:
-    needs: detect
-    if: needs.detect.outputs.maven == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Validar compose e construir imagens
+      - name: Validar compose
+        run: docker compose config -q
+      - name: docker compose up (do zero)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: docker compose up --build -d
+      - name: Aguardar serviços saudáveis
         run: |
-          set -euo pipefail
-          docker compose config -q
-          docker compose build
+          for i in $(seq 1 60); do
+            core="$(docker inspect -f '{{.State.Health.Status}}' sentinel-core 2>/dev/null || true)"
+            ingestion="$(docker inspect -f '{{.State.Health.Status}}' sentinel-ingestion 2>/dev/null || true)"
+            echo "core=$core ingestion=$ingestion"
+            if [ "$core" = healthy ] && [ "$ingestion" = healthy ]; then exit 0; fi
+            sleep 5
+          done
+          echo "::error::Serviços não ficaram saudáveis em 5 minutos."
+          exit 1
+      - name: Smoke test
+        env:
+          SMOKE_REPO: ${{ github.repository }}
+        run: ./scripts/smoke-test.sh
+      - name: Logs dos serviços
+        if: failure()
+        run: docker compose logs --no-color
+      - name: Derrubar ambiente
+        if: always()
+        run: docker compose down -v
 
+  # Único status check obrigatório na proteção da main: falha se qualquer job falhar.
   ci:
     if: always()
-    needs: [repository, detect, go, maven, gradle, frontend, docker]
+    needs: [buf, go, maven, docker]
     runs-on: ubuntu-latest
     steps:
       - name: Verificar resultados
@@ -195,8 +148,8 @@ jobs:
         run: |
           echo "Resultados: $RESULTS"
           for result in $RESULTS; do
-            if [ "$result" = failure ] || [ "$result" = cancelled ]; then
-              echo "::error::Um dos jobs do CI falhou ou foi cancelado."
+            if [ "$result" != success ]; then
+              echo "::error::Um dos jobs do CI não terminou com sucesso ($result)."
               exit 1
             fi
           done
