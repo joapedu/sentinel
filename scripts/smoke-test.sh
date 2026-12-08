@@ -6,7 +6,7 @@
 #
 # Verifica: health da API, OpenAPI, cadastro/login, criação de projeto, sincronização via gRPC
 # (API -> serviço Go -> GitHub), histórico e, por fim, que a API continua respondendo com o
-# serviço Go parado (só /sync devolve 503).
+# serviço Go parado (só o que depende do coletor devolve 503).
 set -euo pipefail
 
 BASE_URL="${BASE_URL:-http://localhost:8080}"
@@ -29,6 +29,9 @@ request() {
   cat "$body"
   rm -f "$body"
 }
+
+step "Interface web do protótipo"
+request 200 "$BASE_URL/app/" | grep -q "SENTINEL"
 
 step "Health da API"
 request 200 "$BASE_URL/q/health/ready" | jq -e '.status == "UP"' > /dev/null
@@ -62,9 +65,16 @@ request 200 -X POST "$BASE_URL/api/v1/projects/$PROJECT_ID/sync" "${AUTH[@]}" | 
 step "Histórico do projeto"
 request 200 "$BASE_URL/api/v1/projects/$PROJECT_ID/events?size=5" "${AUTH[@]}" | jq -e '.items | type == "array"' > /dev/null
 
+step "Decisão (A7) e busca por palavra-chave (C1)"
+request 201 -X POST "$BASE_URL/api/v1/projects/$PROJECT_ID/decisions" "${AUTH[@]}" -H 'Content-Type: application/json'   -d '{"title":"Adotar PostgreSQL como banco","description":"Transações ACID e busca textual nativa","status":"ACCEPTED","author":"Smoke"}' > /dev/null
+request 200 "$BASE_URL/api/v1/projects/$PROJECT_ID/decisions/search?q=bancos" "${AUTH[@]}" | jq -e '.totalElements == 1' > /dev/null
+request 200 "$BASE_URL/api/v1/projects/$PROJECT_ID/timeline" "${AUTH[@]}" | jq -e '.totalElements >= 3' > /dev/null
+
 step "API sem o serviço Go"
 docker compose stop ingestion > /dev/null
-request 503 -X POST "$BASE_URL/api/v1/projects/$PROJECT_ID/sync" "${AUTH[@]}" \
+# Vincular repositório (A5) consulta o GitHub pelo coletor: sem ele, 503 em problem details.
+request 503 -X POST "$BASE_URL/api/v1/projects/$PROJECT_ID/repositories" "${AUTH[@]}" \
+  -H 'Content-Type: application/json' -d '{"owner":"octocat","name":"Hello-World"}' \
   | jq -e '.type == "urn:sentinel:error:collector-unavailable"' > /dev/null
 request 200 "$BASE_URL/api/v1/projects/$PROJECT_ID" "${AUTH[@]}" > /dev/null
 request 200 "$BASE_URL/q/health/ready" > /dev/null

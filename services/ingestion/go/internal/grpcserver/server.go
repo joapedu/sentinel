@@ -20,6 +20,7 @@ import (
 // Collector é o caso de uso que o servidor expõe.
 type Collector interface {
 	Collect(ctx context.Context, repo string, since time.Time) ([]collector.Event, error)
+	Describe(ctx context.Context, repo string) (collector.Repository, error)
 }
 
 // Server implementa collectorv1.GitHubCollectorServiceServer.
@@ -66,6 +67,26 @@ func (s *Server) CollectEvents(
 	return resp, nil
 }
 
+// GetRepository atende à RPC de mesmo nome.
+func (s *Server) GetRepository(
+	ctx context.Context,
+	req *collectorv1.GetRepositoryRequest,
+) (*collectorv1.GetRepositoryResponse, error) {
+	r, err := s.collector.Describe(ctx, req.GetRepository())
+	if err != nil {
+		st := toStatus(err)
+		s.log.WarnContext(ctx, "consulta de repositório falhou",
+			"repo", req.GetRepository(), "code", st.Code().String(), "err", err)
+		return nil, st.Err()
+	}
+	return &collectorv1.GetRepositoryResponse{
+		FullName:      r.FullName,
+		HtmlUrl:       r.HTMLURL,
+		IsPrivate:     r.Private,
+		DefaultBranch: r.DefaultBranch,
+	}, nil
+}
+
 // toStatus traduz um erro do domínio (ou do contexto) para um status gRPC.
 func toStatus(err error) *status.Status {
 	switch {
@@ -91,6 +112,7 @@ func toProto(e collector.Event) *collectorv1.Event {
 		Type:            toProtoType(e.Type),
 		ExternalId:      e.ExternalID,
 		Title:           e.Title,
+		Description:     e.Description,
 		Author:          e.Author,
 		Url:             e.URL,
 		State:           e.State,

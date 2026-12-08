@@ -7,15 +7,12 @@ import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
 
-import com.sentinel.core.adapter.out.persistence.repository.PanacheProjectRepository;
 import com.sentinel.core.auth.User;
 import com.sentinel.core.domain.project.Project;
-import io.quarkus.elytron.security.common.BcryptUtil;
+import com.sentinel.core.support.TestData;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.http.ContentType;
-import io.smallrye.jwt.build.Jwt;
 import jakarta.inject.Inject;
-import jakarta.transaction.Transactional;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,33 +22,16 @@ import org.junit.jupiter.api.Test;
 class TechnicalDecisionResourceTest {
 
     @Inject
-    PanacheProjectRepository projectRepository;
+    TestData testData;
 
     private String token;
-    private UUID userId;
     private Project project;
 
     @BeforeEach
-    @Transactional
     void setUp() {
-        User user = User.find("email", "decision-test-user@example.com").firstResult();
-        if (user == null) {
-            user = new User();
-            user.email = "decision-test-user@example.com";
-            user.passwordHash = BcryptUtil.bcryptHash("strong-pass-1234");
-            user.active = true;
-            user.persist();
-        }
-        userId = user.id;
-
-        token = Jwt.issuer("sentinel-core")
-                .audience("sentinel-api")
-                .subject(userId.toString())
-                .upn(user.email)
-                .sign();
-
-        Project domainProject = Project.create("Sentinel Decision Test Project", userId);
-        project = projectRepository.save(domainProject);
+        User user = testData.user("decision-test");
+        token = testData.token(user);
+        project = testData.project(user, "Sentinel Decision Test Project");
     }
 
     @Test
@@ -150,7 +130,7 @@ class TechnicalDecisionResourceTest {
     void returns404WhenProjectDoesNotExist() {
         Map<String, Object> body = Map.of(
                 "title", "Decisão em projeto inexistente",
-                "description", "Teste",
+                "description", "Teste de projeto inexistente",
                 "status", "PROPOSED",
                 "author", "Lucas",
                 "decisionDate", "2026-10-02"

@@ -1,6 +1,7 @@
 package com.sentinel.core.adapter.out.memory;
 
 import com.sentinel.core.domain.common.PageResult;
+import com.sentinel.core.domain.common.exception.DuplicateResourceException;
 import com.sentinel.core.domain.project.Project;
 import com.sentinel.core.domain.project.ProjectRepository;
 import java.util.List;
@@ -41,6 +42,13 @@ public class InMemoryProjectRepository implements ProjectRepository {
 
     @Override
     public Project save(Project project) {
+        boolean duplicated = store.values().stream()
+                .anyMatch(p -> !p.getId().equals(project.getId())
+                        && p.getOwnerId().equals(project.getOwnerId())
+                        && p.getName().equalsIgnoreCase(project.getName()));
+        if (duplicated) {
+            throw new DuplicateResourceException("Você já tem um projeto chamado \"" + project.getName() + "\"");
+        }
         store.put(project.getId(), project);
         return project;
     }
@@ -48,13 +56,6 @@ public class InMemoryProjectRepository implements ProjectRepository {
     @Override
     public boolean existsById(UUID id) {
         return store.containsKey(id);
-    }
-
-    @Override
-    public List<Project> findAllWithGithubRepo() {
-        return store.values().stream()
-                .filter(p -> p.getGithubRepo() != null && !p.getGithubRepo().isBlank())
-                .toList();
     }
 
     public void clear() {

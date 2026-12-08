@@ -24,11 +24,16 @@ import (
 )
 
 type fakeCollector struct {
-	collect func(ctx context.Context, repo string, since time.Time) ([]collector.Event, error)
+	collect  func(ctx context.Context, repo string, since time.Time) ([]collector.Event, error)
+	describe func(ctx context.Context, repo string) (collector.Repository, error)
 }
 
 func (f fakeCollector) Collect(ctx context.Context, repo string, since time.Time) ([]collector.Event, error) {
 	return f.collect(ctx, repo, since)
+}
+
+func (f fakeCollector) Describe(ctx context.Context, repo string) (collector.Repository, error) {
+	return f.describe(ctx, repo)
 }
 
 // dial sobe um servidor gRPC real em memória (bufconn) e devolve um cliente.
@@ -60,7 +65,7 @@ func TestCollectEventsConvertsRequestAndResponse(t *testing.T) {
 	client, _ := dial(t, fakeCollector{collect: func(_ context.Context, repo string, s time.Time) ([]collector.Event, error) {
 		gotRepo, gotSince = repo, s
 		return []collector.Event{
-			{Type: collector.EventTypePullRequest, ExternalID: "7", Title: "PR", Author: "ana",
+			{Type: collector.EventTypePullRequest, ExternalID: "7", Title: "PR", Description: "corpo", Author: "ana",
 				URL: "u", State: "merged", OccurredAt: occurred, SourceUpdatedAt: occurred.Add(time.Hour)},
 		}, nil
 	}})
@@ -82,7 +87,7 @@ func TestCollectEventsConvertsRequestAndResponse(t *testing.T) {
 	}
 	e := resp.GetEvents()[0]
 	if e.GetType() != collectorv1.EventType_EVENT_TYPE_PULL_REQUEST || e.GetExternalId() != "7" ||
-		e.GetState() != "merged" || !e.GetOccurredAt().AsTime().Equal(occurred) {
+		e.GetState() != "merged" || e.GetDescription() != "corpo" || !e.GetOccurredAt().AsTime().Equal(occurred) {
 		t.Errorf("evento mal convertido: %v", e)
 	}
 }
@@ -158,5 +163,38 @@ func TestHealthIsServing(t *testing.T) {
 	}
 	if resp.GetStatus() != healthpb.HealthCheckResponse_SERVING {
 		t.Errorf("esperava SERVING, veio %s", resp.GetStatus())
+	}
+}
+
+func TestGetRepositoryConvertsResponseAndErrors(t *testing.T) {
+	client, _ := dial(t, fakeCollector{describe: func(_ context.Context, repo string) (collector.Repository, error) {
+		switch repo {
+		case "o/missing":
+			return collector.Repository{}, fmt.Errorf("repositório: %w", collector.ErrRepositoryNotFound)
+		case "o/private":
+			return collector.Repository{FullName: "o/private", HTMLURL: "u", Private: true}, nil
+		default:
+			return collector.Repository{FullName: "O/R", HTMLURL: "https://github.com/O/R", DefaultBranch: "main"}, nil
+		}
+	}})
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	resp, err := client.GetRepository(ctx, &collectorv1.GetRepositoryRequest{Repository: "o/r"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.GetFullName() != "O/R" || resp.GetIsPrivate() || resp.GetDefaultBranch() != "main" {
+		t.Errorf("resposta mal convertida: %v", resp)
+	}
+
+	private, err := client.GetRepository(ctx, &collectorv1.GetRepositoryRequest{Repository: "o/private"})
+	if err != nil || !private.GetIsPrivate() {
+		t.Errorf("repositório privado mal informado: %v %v", private, err)
+	}
+
+	_, err = client.GetRepository(ctx, &collectorv1.GetRepositoryRequest{Repository: "o/missing"})
+	if status.Code(err) != codes.NotFound {
+		t.Errorf("esperava NOT_FOUND, veio %v", err)
 	}
 }

@@ -24,6 +24,29 @@ service GitHubCollectorService {
   // CollectEvents devolve as issues, os pull requests e os commits do
   // repositório alterados desde `since`, ordenados pela data de ocorrência.
   rpc CollectEvents(CollectEventsRequest) returns (CollectEventsResponse);
+
+  // GetRepository informa se o repositório existe e se é público, com o
+  // nome canônico e a URL. O serviço principal usa a resposta ao vincular um
+  // repositório a um projeto (só repositórios públicos são aceitos).
+  rpc GetRepository(GetRepositoryRequest) returns (GetRepositoryResponse);
+}
+
+// GetRepositoryRequest identifica o repositório consultado.
+message GetRepositoryRequest {
+  // Repositório no formato owner/repo.
+  string repository = 1;
+}
+
+// GetRepositoryResponse descreve o repositório como o GitHub o informa.
+message GetRepositoryResponse {
+  // Nome canônico no formato owner/repo (com a grafia do GitHub).
+  string full_name = 1;
+  // Endereço do repositório na interface do GitHub.
+  string html_url = 2;
+  // Verdadeiro se o repositório for privado.
+  bool is_private = 3;
+  // Nome da branch padrão (ex.: "main").
+  string default_branch = 4;
 }
 
 // CollectEventsRequest identifica o repositório e a janela de coleta.
@@ -59,6 +82,9 @@ message Event {
   google.protobuf.Timestamp occurred_at = 7;
   // Última atualização na origem; usado pelo cliente como cursor incremental.
   google.protobuf.Timestamp source_updated_at = 8;
+  // Corpo da issue/PR ou o restante da mensagem do commit (depois da primeira
+  // linha); vazio quando não houver.
+  string description = 9;
 }
 
 // EventType classifica a origem de um evento.

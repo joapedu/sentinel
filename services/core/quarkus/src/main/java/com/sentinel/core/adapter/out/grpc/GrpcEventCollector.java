@@ -6,10 +6,14 @@ import com.sentinel.core.domain.common.exception.ExternalRepositoryNotFoundExcep
 import com.sentinel.core.domain.common.exception.InvalidRepositoryException;
 import com.sentinel.core.domain.event.CollectedEvent;
 import com.sentinel.core.domain.event.EventCollector;
+import com.sentinel.core.domain.event.EventState;
 import com.sentinel.core.domain.event.EventType;
+import com.sentinel.core.domain.repository.RepositoryInfo;
 import com.sentinel.grpc.collector.v1.CollectEventsRequest;
 import com.sentinel.grpc.collector.v1.CollectEventsResponse;
 import com.sentinel.grpc.collector.v1.Event;
+import com.sentinel.grpc.collector.v1.GetRepositoryRequest;
+import com.sentinel.grpc.collector.v1.GetRepositoryResponse;
 import com.sentinel.grpc.collector.v1.GitHubCollectorServiceGrpc;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
@@ -70,6 +74,20 @@ public class GrpcEventCollector implements EventCollector {
                 .toList();
     }
 
+    @Override
+    public RepositoryInfo describe(String repository) {
+        GetRepositoryResponse response;
+        try {
+            response = stub
+                    .withDeadlineAfter(deadline.toMillis(), TimeUnit.MILLISECONDS)
+                    .getRepository(GetRepositoryRequest.newBuilder().setRepository(repository).build());
+        } catch (StatusRuntimeException e) {
+            throw translate(e, repository);
+        }
+        String fullName = response.getFullName().isBlank() ? repository : response.getFullName();
+        return new RepositoryInfo(fullName, response.getHtmlUrl(), response.getIsPrivate(), response.getDefaultBranch());
+    }
+
     private RuntimeException translate(StatusRuntimeException e, String repository) {
         Status.Code code = e.getStatus().getCode();
         String description = e.getStatus().getDescription();
@@ -109,9 +127,10 @@ public class GrpcEventCollector implements EventCollector {
                 type,
                 e.getExternalId(),
                 e.getTitle().isBlank() ? UNTITLED : e.getTitle(),
+                blankToNull(e.getDescription()),
                 blankToNull(e.getAuthor()),
                 blankToNull(e.getUrl()),
-                blankToNull(e.getState()),
+                EventState.fromSource(e.getState()),
                 occurredAt,
                 sourceUpdatedAt));
     }

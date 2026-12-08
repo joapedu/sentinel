@@ -44,9 +44,17 @@ type ghUser struct {
 	Login string `json:"login"`
 }
 
+type ghRepository struct {
+	FullName      string `json:"full_name"`
+	HTMLURL       string `json:"html_url"`
+	Private       bool   `json:"private"`
+	DefaultBranch string `json:"default_branch"`
+}
+
 type ghIssue struct {
 	Number      int       `json:"number"`
 	Title       string    `json:"title"`
+	Body        *string   `json:"body"`
 	State       string    `json:"state"`
 	HTMLURL     string    `json:"html_url"`
 	User        ghUser    `json:"user"`
@@ -82,6 +90,20 @@ func (c *Client) IssuesAndPullRequests(ctx context.Context, repo string, since t
 		"direction": {"asc"},
 	}
 	return paginate(ctx, c, "/repos/"+repo+"/issues", q, since, normalizeIssue)
+}
+
+// Repository consulta os dados do repositório (existência, visibilidade e URL).
+func (c *Client) Repository(ctx context.Context, repo string) (collector.Repository, error) {
+	var out ghRepository
+	if err := c.get(ctx, "/repos/"+repo, url.Values{}, &out); err != nil {
+		return collector.Repository{}, err
+	}
+	return collector.Repository{
+		FullName:      out.FullName,
+		HTMLURL:       out.HTMLURL,
+		Private:       out.Private,
+		DefaultBranch: out.DefaultBranch,
+	}, nil
 }
 
 // Commits coleta os commits da branch padrão desde `since`.
@@ -131,6 +153,7 @@ func normalizeIssue(it ghIssue) collector.Event {
 		Type:            collector.EventTypeIssue,
 		ExternalID:      fmt.Sprint(it.Number),
 		Title:           it.Title,
+		Description:     strings.TrimSpace(deref(it.Body)),
 		Author:          it.User.Login,
 		URL:             it.HTMLURL,
 		State:           it.State,
@@ -151,7 +174,7 @@ func normalizeCommit(it ghCommit) collector.Event {
 	if it.Author != nil && it.Author.Login != "" {
 		author = it.Author.Login
 	}
-	title, _, _ := strings.Cut(strings.TrimSpace(it.Commit.Message), "\n")
+	title, body, _ := strings.Cut(strings.TrimSpace(it.Commit.Message), "\n")
 	if len(title) > 500 {
 		title = title[:500]
 	}
@@ -164,11 +187,19 @@ func normalizeCommit(it ghCommit) collector.Event {
 		Type:            collector.EventTypeCommit,
 		ExternalID:      it.SHA,
 		Title:           title,
+		Description:     strings.TrimSpace(body),
 		Author:          author,
 		URL:             it.HTMLURL,
 		OccurredAt:      date,
 		SourceUpdatedAt: updated,
 	}
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
 
 func (c *Client) get(ctx context.Context, path string, q url.Values, out any) error {

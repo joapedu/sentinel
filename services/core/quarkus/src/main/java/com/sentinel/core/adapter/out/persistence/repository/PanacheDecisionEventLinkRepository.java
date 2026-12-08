@@ -1,60 +1,71 @@
 package com.sentinel.core.adapter.out.persistence.repository;
 
 import com.sentinel.core.adapter.out.persistence.entity.DecisionEventLinkJpaEntity;
-import com.sentinel.core.adapter.out.persistence.entity.ProjectEventJpaEntity;
-import com.sentinel.core.adapter.out.persistence.entity.TechnicalDecisionJpaEntity;
+import com.sentinel.core.adapter.out.persistence.support.PersistenceErrors;
 import com.sentinel.core.domain.event.DecisionEventLinkRepository;
-import com.sentinel.core.domain.event.ProjectEvent;
+import com.sentinel.core.domain.event.LinkedEvent;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import jakarta.persistence.PersistenceException;
 import jakarta.transaction.Transactional;
-import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+/** Adaptador da tabela associativa {@code decision_event_links} (E6). */
 @ApplicationScoped
 public class PanacheDecisionEventLinkRepository implements DecisionEventLinkRepository {
 
+    /**
+     * A PK composta (decision_id, event_id) impede o vínculo repetido mesmo com dois cliques
+     * simultâneos; ON CONFLICT DO NOTHING devolve 0 linhas nesse caso. O trigger
+     * trg_vinculo_mesmo_projeto recusa evento de outro projeto (SQLSTATE SN001).
+     */
+    static final String INSERT_LINK_SQL = """
+            INSERT INTO decision_event_links (decision_id, event_id, created_at)
+            VALUES (?1, ?2, now())
+            ON CONFLICT (decision_id, event_id) DO NOTHING
+            """;
+
     private final DecisionEventLinkPanacheRepository linkRepo;
-    private final ProjectEventPanacheRepository eventRepo;
-    private final TechnicalDecisionPanacheRepository decisionRepo;
 
     @Inject
-    public PanacheDecisionEventLinkRepository(
-            DecisionEventLinkPanacheRepository linkRepo,
-            ProjectEventPanacheRepository eventRepo,
-            TechnicalDecisionPanacheRepository decisionRepo
-    ) {
+    public PanacheDecisionEventLinkRepository(DecisionEventLinkPanacheRepository linkRepo) {
         this.linkRepo = linkRepo;
-        this.eventRepo = eventRepo;
-        this.decisionRepo = decisionRepo;
     }
 
     @Override
     @Transactional
     public boolean link(UUID decisionId, UUID eventId) {
-        if (linkRepo.count("decision.id = ?1 and event.id = ?2", decisionId, eventId) > 0) {
-            return false;
+        return insertLink(linkRepo, decisionId, eventId);
+    }
+
+    /** Usado também por {@link PanacheTechnicalDecisionRepository#saveWithLinks}, na mesma transação. */
+    static boolean insertLink(DecisionEventLinkPanacheRepository repo, UUID decisionId, UUID eventId) {
+        try {
+            int inserted = repo.getEntityManager().createNativeQuery(INSERT_LINK_SQL)
+                    .setParameter(1, decisionId)
+                    .setParameter(2, eventId)
+                    .executeUpdate();
+            return inserted > 0;
+        } catch (PersistenceException e) {
+            throw PersistenceErrors.translate(e, "Evento já vinculado à decisão");
         }
-        TechnicalDecisionJpaEntity decision = decisionRepo.findByIdOptional(decisionId)
-                .orElseThrow(() -> new IllegalArgumentException("Decisão não encontrada com id: " + decisionId));
-        ProjectEventJpaEntity event = eventRepo.findByIdOptional(eventId)
-                .orElseThrow(() -> new IllegalArgumentException("Evento não encontrado com id: " + eventId));
-        DecisionEventLinkJpaEntity link = new DecisionEventLinkJpaEntity();
-        link.id = UUID.randomUUID();
-        link.decision = decision;
-        link.event = event;
-        link.createdAt = Instant.now();
-        linkRepo.persist(link);
-        return true;
     }
 
     @Override
     @Transactional
-    public List<ProjectEvent> findEventsByDecisionId(UUID decisionId) {
-        return linkRepo.find("decision.id = ?1 order by event.occurredAt desc", decisionId)
-                .list().stream()
-                .map(l -> l.event.toDomain())
+    public List<LinkedEvent> findLinkedEvents(UUID decisionId) {
+        return linkRepo.getEntityManager()
+                .createQuery("""
+                        select l from DecisionEventLinkJpaEntity l
+                          join fetch l.event e
+                          join fetch e.repository
+                         where l.id.decisionId = :decisionId
+                         order by e.occurredAt, e.id
+                        """, DecisionEventLinkJpaEntity.class)
+                .setParameter("decisionId", decisionId)
+                .getResultList().stream()
+                .map(l -> new LinkedEvent(l.event.toDomain(), l.event.repository.fullName(), l.createdAt))
                 .toList();
     }
 }

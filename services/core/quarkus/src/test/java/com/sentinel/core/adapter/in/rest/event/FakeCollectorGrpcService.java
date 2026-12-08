@@ -5,6 +5,8 @@ import com.sentinel.grpc.collector.v1.CollectEventsRequest;
 import com.sentinel.grpc.collector.v1.CollectEventsResponse;
 import com.sentinel.grpc.collector.v1.Event;
 import com.sentinel.grpc.collector.v1.EventType;
+import com.sentinel.grpc.collector.v1.GetRepositoryRequest;
+import com.sentinel.grpc.collector.v1.GetRepositoryResponse;
 import com.sentinel.grpc.collector.v1.GitHubCollectorServiceGrpc;
 import io.grpc.Status;
 import io.grpc.stub.StreamObserver;
@@ -22,6 +24,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   <li>{@code joapedu/sentinel}: três eventos (issue, PR e commit);</li>
  *   <li>{@code owner/missing}: NOT_FOUND; {@code owner/invalid}: INVALID_ARGUMENT;</li>
  *   <li>{@code owner/slow}: demora mais que o prazo do cliente (DEADLINE_EXCEEDED).</li>
+ *   <li>{@code owner/private}: repositório privado em GetRepository.</li>
  * </ul>
  */
 @GrpcService
@@ -54,12 +57,33 @@ public class FakeCollectorGrpcService extends GitHubCollectorServiceGrpc.GitHubC
         }
     }
 
+    @Override
+    @Blocking
+    public void getRepository(GetRepositoryRequest request, StreamObserver<GetRepositoryResponse> observer) {
+        String repository = request.getRepository();
+        switch (repository) {
+            case "owner/missing" -> observer.onError(Status.NOT_FOUND.withDescription("não existe").asRuntimeException());
+            case "owner/invalid" -> observer.onError(
+                    Status.INVALID_ARGUMENT.withDescription("repositório recusado").asRuntimeException());
+            default -> {
+                observer.onNext(GetRepositoryResponse.newBuilder()
+                        .setFullName(repository)
+                        .setHtmlUrl("https://github.com/" + repository)
+                        .setIsPrivate("owner/private".equals(repository))
+                        .setDefaultBranch("main")
+                        .build());
+                observer.onCompleted();
+            }
+        }
+    }
+
     private static Event event(EventType type, String id, String title, String updatedAt) {
         Instant updated = Instant.parse(updatedAt);
         return Event.newBuilder()
                 .setType(type)
                 .setExternalId(id)
                 .setTitle(title)
+                .setDescription("Descrição de " + title)
                 .setAuthor("joapedu")
                 .setUrl("https://github.com/" + REPO + "/x/" + id)
                 .setState(type == EventType.EVENT_TYPE_COMMIT ? "" : "open")

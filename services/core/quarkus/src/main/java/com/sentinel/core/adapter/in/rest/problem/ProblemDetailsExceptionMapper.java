@@ -2,7 +2,10 @@ package com.sentinel.core.adapter.in.rest.problem;
 
 import com.sentinel.core.auth.EmailAlreadyRegisteredException;
 import com.sentinel.core.auth.InvalidCredentialsException;
+import com.sentinel.core.domain.common.exception.BusinessRuleViolationException;
 import com.sentinel.core.domain.common.exception.CollectorUnavailableException;
+import com.sentinel.core.domain.common.exception.DuplicateResourceException;
+import com.sentinel.core.domain.common.exception.SyncInProgressException;
 import com.sentinel.core.domain.common.exception.InvalidRepositoryException;
 import com.sentinel.core.domain.common.exception.ResourceNotFoundException;
 import jakarta.validation.ConstraintViolation;
@@ -55,6 +58,37 @@ public class ProblemDetailsExceptionMapper implements ExceptionMapper<Throwable>
             return Response.fromResponse(buildResponse(Response.Status.SERVICE_UNAVAILABLE, problem))
                     .header("Retry-After", RETRY_AFTER_SECONDS)
                     .build();
+        }
+
+        if (exception instanceof DuplicateResourceException dre) {
+            ProblemDetails problem = ProblemDetails.of(
+                    "urn:sentinel:error:conflict",
+                    "Conflict",
+                    Response.Status.CONFLICT.getStatusCode(),
+                    dre.getMessage()
+            );
+            return buildResponse(Response.Status.CONFLICT, problem);
+        }
+
+        if (exception instanceof SyncInProgressException sie) {
+            ProblemDetails problem = ProblemDetails.of(
+                    "urn:sentinel:error:sync-in-progress",
+                    "Conflict",
+                    Response.Status.CONFLICT.getStatusCode(),
+                    sie.getMessage()
+            );
+            return buildResponse(Response.Status.CONFLICT, problem);
+        }
+
+        if (exception instanceof BusinessRuleViolationException bre) {
+            ProblemDetails problem = ProblemDetails.withViolations(
+                    "urn:sentinel:error:business-rule",
+                    "Unprocessable Content",
+                    UNPROCESSABLE_CONTENT,
+                    bre.getMessage(),
+                    List.of(new ProblemDetails.InvalidParam(bre.getField(), bre.getMessage()))
+            );
+            return buildResponse(UNPROCESSABLE_CONTENT, problem);
         }
 
         if (exception instanceof InvalidRepositoryException ire) {

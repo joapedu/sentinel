@@ -10,10 +10,14 @@ import com.sentinel.core.domain.common.exception.CollectorUnavailableException;
 import com.sentinel.core.domain.common.exception.ExternalRepositoryNotFoundException;
 import com.sentinel.core.domain.common.exception.InvalidRepositoryException;
 import com.sentinel.core.domain.event.CollectedEvent;
+import com.sentinel.core.domain.event.EventState;
 import com.sentinel.core.domain.event.EventType;
+import com.sentinel.core.domain.repository.RepositoryInfo;
 import com.sentinel.grpc.collector.v1.CollectEventsRequest;
 import com.sentinel.grpc.collector.v1.CollectEventsResponse;
 import com.sentinel.grpc.collector.v1.Event;
+import com.sentinel.grpc.collector.v1.GetRepositoryRequest;
+import com.sentinel.grpc.collector.v1.GetRepositoryResponse;
 import com.sentinel.grpc.collector.v1.GitHubCollectorServiceGrpc;
 import io.grpc.ManagedChannel;
 import io.grpc.ManagedChannelBuilder;
@@ -45,6 +49,17 @@ class GrpcEventCollectorTest {
         final AtomicReference<CollectEventsRequest> lastRequest = new AtomicReference<>();
         volatile Function<CollectEventsRequest, CollectEventsResponse> responder =
                 r -> CollectEventsResponse.getDefaultInstance();
+
+        @Override
+        public void getRepository(GetRepositoryRequest request, StreamObserver<GetRepositoryResponse> observer) {
+            if ("o/missing".equals(request.getRepository())) {
+                observer.onError(Status.NOT_FOUND.asRuntimeException());
+                return;
+            }
+            observer.onNext(GetRepositoryResponse.newBuilder()
+                    .setFullName("O/R").setHtmlUrl("https://github.com/O/R").setIsPrivate(true).build());
+            observer.onCompleted();
+        }
 
         @Override
         public void collectEvents(CollectEventsRequest request, StreamObserver<CollectEventsResponse> observer) {
@@ -86,7 +101,7 @@ class GrpcEventCollectorTest {
     void sendsRepositoryAndSinceAndConvertsEvents() {
         service.responder = r -> CollectEventsResponse.newBuilder()
                 .addEvents(Event.newBuilder().setType(com.sentinel.grpc.collector.v1.EventType.EVENT_TYPE_PULL_REQUEST)
-                        .setExternalId("44").setTitle("Adota X").setAuthor("ana").setState("merged")
+                        .setExternalId("44").setTitle("Adota X").setDescription("corpo").setAuthor("ana").setState("merged")
                         .setOccurredAt(ts("2026-11-02T10:00:00Z")).setSourceUpdatedAt(ts("2026-11-03T10:00:00Z")))
                 .addEvents(Event.newBuilder().setType(com.sentinel.grpc.collector.v1.EventType.EVENT_TYPE_COMMIT)
                         .setExternalId("abc").setTitle("").setOccurredAt(ts("2026-11-04T10:00:00Z")))
@@ -104,12 +119,25 @@ class GrpcEventCollectorTest {
         CollectedEvent pr = events.get(0);
         assertEquals(EventType.PULL_REQUEST, pr.type());
         assertEquals("44", pr.externalId());
-        assertEquals("merged", pr.state());
+        assertEquals(EventState.MESCLADO, pr.state());
+        assertEquals("corpo", pr.description());
         assertEquals(Instant.parse("2026-11-03T10:00:00Z"), pr.sourceUpdatedAt());
         CollectedEvent commit = events.get(1);
         assertEquals(EventType.COMMIT, commit.type());
         assertEquals("(sem título)", commit.title());
         assertEquals(commit.occurredAt(), commit.sourceUpdatedAt());
+        assertEquals(null, commit.state());
+    }
+
+    @Test
+    void describesRepositoryWithDeadlineAndTranslatesNotFound() {
+        RepositoryInfo info = collector.describe("o/r");
+        assertEquals("O/R", info.fullName());
+        assertEquals("O", info.owner());
+        assertEquals("R", info.name());
+        assertTrue(info.privateRepository());
+
+        assertThrows(ExternalRepositoryNotFoundException.class, () -> collector.describe("o/missing"));
     }
 
     @Test

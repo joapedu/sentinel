@@ -24,7 +24,7 @@ public class AuthResource {
 
     @POST
     @Path("/register")
-    public Response register(@Valid AuthDtos.Credentials credentials) {
+    public Response register(@Valid AuthDtos.RegisterRequest credentials) {
         return Response.status(Response.Status.CREATED).entity(authService.register(credentials)).build();
     }
 

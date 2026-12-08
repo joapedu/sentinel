@@ -1,46 +1,46 @@
 package com.sentinel.core.application.event;
 
-import com.sentinel.core.domain.project.Project;
-import com.sentinel.core.domain.project.ProjectRepository;
+import com.sentinel.core.domain.repository.CodeRepository;
+import com.sentinel.core.domain.repository.CodeRepositoryRepository;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import org.jboss.logging.Logger;
 
-/** Sincroniza todos os projetos com repositório GitHub. A falha de um projeto não interrompe os demais. */
+/** Sincroniza todos os repositórios vinculados. A falha de um não interrompe os demais. */
 @ApplicationScoped
 public class SyncAllProjectsUseCase {
 
     private static final Logger LOG = Logger.getLogger(SyncAllProjectsUseCase.class);
 
-    public record Summary(int projects, int failed, int created, int updated) {
+    public record Summary(int repositories, int failed, int created, int updated) {
     }
 
-    private final ProjectRepository projectRepository;
+    private final CodeRepositoryRepository codeRepositoryRepository;
     private final SyncProjectEventsUseCase syncProjectEventsUseCase;
 
     @Inject
-    public SyncAllProjectsUseCase(ProjectRepository projectRepository, SyncProjectEventsUseCase syncProjectEventsUseCase) {
-        this.projectRepository = projectRepository;
+    public SyncAllProjectsUseCase(CodeRepositoryRepository codeRepositoryRepository,
+                                  SyncProjectEventsUseCase syncProjectEventsUseCase) {
+        this.codeRepositoryRepository = codeRepositoryRepository;
         this.syncProjectEventsUseCase = syncProjectEventsUseCase;
     }
 
     public Summary execute() {
-        int projects = 0;
+        int repositories = 0;
         int failed = 0;
         int created = 0;
         int updated = 0;
-        for (Project project : projectRepository.findAllWithGithubRepo()) {
-            projects++;
+        for (CodeRepository repository : codeRepositoryRepository.findAll()) {
+            repositories++;
             try {
-                IngestEventsUseCase.Result result = syncProjectEventsUseCase.sync(project);
+                IngestEventsUseCase.Result result = syncProjectEventsUseCase.sync(repository);
                 created += result.created();
                 updated += result.updated();
             } catch (RuntimeException e) {
                 failed++;
-                LOG.warnf("Falha ao sincronizar o projeto %s (%s): %s",
-                        project.getId(), project.getGithubRepo(), e.getMessage());
+                LOG.warnf("Falha ao sincronizar %s: %s", repository.fullName(), e.getMessage());
             }
         }
-        return new Summary(projects, failed, created, updated);
+        return new Summary(repositories, failed, created, updated);
     }
 }

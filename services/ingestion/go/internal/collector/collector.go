@@ -27,11 +27,20 @@ type Event struct {
 	Type            EventType
 	ExternalID      string
 	Title           string
+	Description     string
 	Author          string
 	URL             string
 	State           string
 	OccurredAt      time.Time
 	SourceUpdatedAt time.Time
+}
+
+// Repository descreve um repositório como a fonte o informa.
+type Repository struct {
+	FullName      string
+	HTMLURL       string
+	Private       bool
+	DefaultBranch string
 }
 
 // Erros do domínio. Os adaptadores os embrulham com %w para acrescentar contexto;
@@ -47,6 +56,7 @@ var (
 type Source interface {
 	IssuesAndPullRequests(ctx context.Context, repo string, since time.Time) ([]Event, error)
 	Commits(ctx context.Context, repo string, since time.Time) ([]Event, error)
+	Repository(ctx context.Context, repo string) (Repository, error)
 }
 
 var repoPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
@@ -59,6 +69,18 @@ type Collector struct {
 // New cria um coletor sobre a fonte informada.
 func New(source Source) *Collector {
 	return &Collector{source: source}
+}
+
+// Describe valida o formato e consulta os dados do repositório na fonte.
+func (c *Collector) Describe(ctx context.Context, repo string) (Repository, error) {
+	if !repoPattern.MatchString(repo) {
+		return Repository{}, fmt.Errorf("%w: %q (use o formato owner/repo)", ErrInvalidRepository, repo)
+	}
+	r, err := c.source.Repository(ctx, repo)
+	if err != nil {
+		return Repository{}, fmt.Errorf("repositório: %w", err)
+	}
+	return r, nil
 }
 
 type fetchResult struct {

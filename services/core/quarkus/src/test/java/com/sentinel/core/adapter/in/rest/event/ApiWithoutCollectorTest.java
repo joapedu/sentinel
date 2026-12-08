@@ -3,16 +3,14 @@ package com.sentinel.core.adapter.in.rest.event;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.equalTo;
 
-import com.sentinel.core.adapter.out.persistence.repository.PanacheProjectRepository;
 import com.sentinel.core.auth.User;
 import com.sentinel.core.domain.project.Project;
-import io.quarkus.elytron.security.common.BcryptUtil;
+import com.sentinel.core.support.TestData;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
-import io.smallrye.jwt.build.Jwt;
+import io.restassured.http.ContentType;
 import jakarta.inject.Inject;
-import jakarta.transaction.Transactional;
-import java.util.UUID;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -22,23 +20,17 @@ import org.junit.jupiter.api.Test;
 class ApiWithoutCollectorTest {
 
     @Inject
-    PanacheProjectRepository projectRepository;
+    TestData testData;
 
     private String jwt;
     private Project project;
 
     @BeforeEach
-    @Transactional
     void setUp() {
-        String email = "down-" + UUID.randomUUID() + "@example.com";
-        User user = new User();
-        user.email = email;
-        user.passwordHash = BcryptUtil.bcryptHash("strong-pass-1234");
-        user.active = true;
-        user.persist();
-        jwt = Jwt.issuer("sentinel-core").audience("sentinel-api")
-                .subject(user.id.toString()).upn(email).sign();
-        project = projectRepository.save(Project.create("Sem coletor", user.id, "joapedu/sentinel"));
+        User user = testData.user("down");
+        jwt = testData.token(user);
+        project = testData.project(user, "Sem coletor");
+        testData.repository(project, "joapedu/sentinel");
     }
 
     @Test
@@ -52,6 +44,16 @@ class ApiWithoutCollectorTest {
 
         given().auth().oauth2(jwt).when().get("/api/v1/projects/" + project.getId() + "/events")
                 .then().statusCode(200).body("totalElements", equalTo(0));
+
+        // A falha ficou registrada no histórico do projeto (FALHA_SINCRONIZACAO).
+        given().auth().oauth2(jwt).queryParam("action", "FALHA_SINCRONIZACAO")
+                .when().get("/api/v1/projects/" + project.getId() + "/timeline")
+                .then().statusCode(200).body("totalElements", equalTo(1));
+
+        // A5 também depende do coletor (confere o repositório no GitHub): 503 sem gravar nada.
+        given().auth().oauth2(jwt).contentType(ContentType.JSON).body(Map.of("owner", "owner", "name", "novo"))
+                .when().post("/api/v1/projects/" + project.getId() + "/repositories")
+                .then().statusCode(503);
 
         given().when().get("/q/health/ready").then().statusCode(200).body("status", equalTo("UP"));
     }

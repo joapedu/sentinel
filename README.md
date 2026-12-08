@@ -188,6 +188,19 @@ docker run --rm --network host fullstorydev/grpcurl:v1.9.1 -plaintext -max-time 
   localhost:9090 sentinel.collector.v1.GitHubCollectorService/CollectEvents
 ```
 
+## Interface web e banco de dados
+
+- **Interface do protótipo:** http://localhost:8080/app/. Rode `./scripts/carga.sh` para carregar dados reais do GitHub e entre com `demo@sentinel.dev` / `Sentinel-Demo-2026!`.
+- **Modelo e regras no banco:** [docs/entrega3/README.md](docs/entrega3/README.md) (síntese) · [DDL](docs/entrega3/ddl.sql) · [relatório](docs/entrega3/relatorio.html) · [LEIAME](LEIAME.md) · [roteiro da apresentação](apresentacao.md)
+- **Destaques no PostgreSQL:**
+  - triggers de histórico e de validação de vínculo;
+  - funções SQL `buscar_decisoes` e `eventos_sem_decisao`;
+  - busca textual em português com índice GIN;
+  - upsert com `ON CONFLICT`;
+  - índice parcial;
+  - CHECKs.
+- **Demonstração das funções** com o SQL real executado: `./scripts/demo-funcoes.sh banco`.
+
 ## Rotas da API (`/api/v1`)
 
 A documentação completa, com tipos, parâmetros e respostas de erro, fica no Swagger UI (`/q/swagger-ui`). Todo erro responde em `application/problem+json` (RFC 9457).
@@ -196,13 +209,21 @@ A documentação completa, com tipos, parâmetros e respostas de erro, fica no S
 |---|---|---|
 | POST | `/auth/register` · `/auth/login` · `/auth/refresh` · `/auth/logout` | Cadastro, login (JWT), rotação e revogação de sessão |
 | GET | `/auth/me` | Usuário autenticado |
-| GET · POST | `/projects` | Lista paginada (filtro por nome) · cadastro, com `githubRepo` opcional |
+| GET · POST | `/projects` | Lista com contagem de repositórios e decisões (C6) · cadastro (A4), com `githubRepo` opcional |
+| GET · POST | `/projects/{id}/repositories` | Repositórios do projeto · vincular repositório público (A5) |
+| POST | `/projects/{id}/repositories/{r}/sync` | Sincronizar um repositório (A6) |
+| GET | `/projects/{id}/repositories/{r}/events` | Eventos do repositório, com filtros por tipo, estado e texto (C4) |
+| GET | `/projects/{id}/timeline` | Linha do tempo do projeto (C3) |
+| GET | `/projects/{id}/pending-events?days=` | PRs mesclados sem decisão (C5) |
+| GET | `/projects/{id}/decisions/search?q=` | Busca de decisões por palavra-chave (C1) |
+| GET | `/projects/{id}/decisions/{d}/context` | Decisão com os eventos ligados, por tipo (C2) |
+| PATCH | `/projects/{id}/decisions/{d}` | Alterar título, contexto ou justificativa (A9) |
 | GET | `/projects/{id}` | Projeto por ID |
 | POST | `/projects/{id}/sync` | Sincroniza o histórico com o GitHub pelo serviço Go (gRPC) |
 | GET | `/projects/{id}/events` | Histórico paginado com filtro por `type` e busca textual `q` |
-| GET · POST | `/projects/{id}/decisions` | Decisões técnicas (filtros `status` e `title`) · nova decisão |
+| GET · POST | `/projects/{id}/decisions` | Decisões técnicas (filtros `status` e `title`) · nova decisão com `context` e `eventIds` (A7) |
 | GET | `/projects/{id}/decisions/{decisionId}` | Decisão por ID |
-| GET · POST | `/projects/{id}/decisions/{decisionId}/events` | Eventos ligados à decisão · vincular evento (idempotente) |
+| GET · POST | `/projects/{id}/decisions/{decisionId}/events` | Eventos ligados à decisão · vincular evento (A8; 409 se já vinculado) |
 
 ## Vídeos
 

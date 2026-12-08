@@ -11,6 +11,7 @@ import (
 type fakeSource struct {
 	issues      func(ctx context.Context) ([]Event, error)
 	commits     func(ctx context.Context) ([]Event, error)
+	repository  func(ctx context.Context) (Repository, error)
 	gotRepo     atomic.Value
 	issuesCalls atomic.Int32
 }
@@ -23,6 +24,11 @@ func (f *fakeSource) IssuesAndPullRequests(ctx context.Context, repo string, _ t
 
 func (f *fakeSource) Commits(ctx context.Context, _ string, _ time.Time) ([]Event, error) {
 	return f.commits(ctx)
+}
+
+func (f *fakeSource) Repository(ctx context.Context, repo string) (Repository, error) {
+	f.gotRepo.Store(repo)
+	return f.repository(ctx)
 }
 
 func at(day int) time.Time { return time.Date(2026, 11, day, 0, 0, 0, 0, time.UTC) }
@@ -105,5 +111,26 @@ func TestCollectRespectsDeadlineEvenIfSourceIgnoresIt(t *testing.T) {
 	}
 	if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
 		t.Errorf("o prazo não foi respeitado: levou %s", elapsed)
+	}
+}
+
+func TestDescribeValidatesAndWrapsSourceErrors(t *testing.T) {
+	src := &fakeSource{repository: func(context.Context) (Repository, error) {
+		return Repository{FullName: "Owner/Repo", HTMLURL: "u", Private: false}, nil
+	}}
+	r, err := New(src).Describe(context.Background(), "owner/repo")
+	if err != nil || r.FullName != "Owner/Repo" {
+		t.Fatalf("Describe falhou: %+v %v", r, err)
+	}
+
+	if _, err := New(src).Describe(context.Background(), "sem-barra"); !errors.Is(err, ErrInvalidRepository) {
+		t.Errorf("esperava ErrInvalidRepository, veio %v", err)
+	}
+
+	missing := &fakeSource{repository: func(context.Context) (Repository, error) {
+		return Repository{}, ErrRepositoryNotFound
+	}}
+	if _, err := New(missing).Describe(context.Background(), "o/r"); !errors.Is(err, ErrRepositoryNotFound) {
+		t.Errorf("esperava ErrRepositoryNotFound embrulhado, veio %v", err)
 	}
 }

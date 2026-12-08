@@ -1,0 +1,1015 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<title>SENTINEL — Entrega 3 (IMD0401)</title>
+<style>
+@page { size: A4; margin: 18mm 16mm; }
+body { font: 11pt/1.5 "Segoe UI", Roboto, Arial, sans-serif; color: #1d2430; max-width: 210mm; margin: 0 auto; padding: 8px; }
+h1 { font-size: 20pt; color: #4a3f2f; margin: 28px 0 8px; border-bottom: 2px solid #e35b13; padding-bottom: 4px; }
+h2 { font-size: 15pt; color: #e35b13; margin: 22px 0 6px; }
+h3 { font-size: 12pt; margin: 16px 0 4px; color: #4a3f2f; }
+p { margin: 6px 0; text-align: justify; }
+table { width: 100%; border-collapse: collapse; margin: 8px 0 12px; font-size: 9.5pt; page-break-inside: auto; }
+tr { page-break-inside: avoid; }
+th, td { border: 1px solid #9aa3ad; padding: 4px 6px; vertical-align: top; text-align: left; }
+th { background: #f1ede6; }
+pre { white-space: pre-wrap; font: 8.6pt/1.35 Consolas, "Courier New", monospace; background: #f7f7f9;
+      border: 1px solid #dde1e7; border-radius: 4px; padding: 8px; page-break-inside: avoid; }
+pre.code { page-break-inside: auto; }
+code { font-family: Consolas, monospace; font-size: 9pt; background: #f2f2f4; padding: 0 3px; }
+.cover { height: 250mm; display: flex; flex-direction: column; justify-content: flex-end; page-break-after: always; }
+.cover .band { height: 90mm; background: linear-gradient(135deg, #9fe0d4 0 45%, #6ab7a8 45% 60%, #e8752a 60% 64%, #6b5a44 64%); margin-bottom: 24px; }
+.cover h1 { font-size: 38pt; border: none; margin: 0; }
+.cover .sub { color: #555; font-size: 13pt; margin-bottom: 70mm; }
+.cover .who { color: #1a8a7a; font-size: 14pt; }
+.todo { border: 2px dashed #d9a400; background: #fff8d6; padding: 6px 10px; margin: 8px 0; font-size: 10pt; }
+.note { border-left: 4px solid #2f6fdb; background: #eef4ff; padding: 6px 10px; margin: 8px 0; font-size: 10pt; }
+.erd { width: 100%; height: auto; border: 1px solid #dde1e7; }
+.legend { width: 100%; max-width: 640px; height: auto; }
+.page-break { page-break-before: always; }
+.small { font-size: 9pt; color: #555; }
+.screens { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.screens div { border: 1px dashed #9aa3ad; height: 60mm; display: flex; align-items: center; justify-content: center; color: #777; font-size: 9pt; text-align: center; padding: 6px; }
+@media print { .noprint { display: none; } a { color: inherit; text-decoration: none; } }
+</style></head><body>
+<div class="noprint note"><strong>Como gerar o PDF:</strong> abra este arquivo no Chrome/Edge → Imprimir (Ctrl+P) →
+Destino “Salvar como PDF”, papel A4, margens padrão, marque “Gráficos de plano de fundo” → salve como
+<code>SENTINEL_Entrega3.pdf</code> na raiz do repositório. Antes, preencha as caixas amarelas
+(<strong>A PREENCHER / REVISAR</strong>): correções da Entrega 2, saídas de <code>scripts/demo-funcoes.sh</code> e os prints.
+Esta caixa azul não sai na impressão.</div>
+
+<section class="cover">
+  <div class="band"></div>
+  <h1>Sentinel</h1>
+  <div class="sub">Plataforma para organizar o histórico técnico de projetos de software<br>—</div>
+  <div class="who">João Eduardo Braga Menezes da Costa Cruz</div>
+  <div>20220035851</div>
+  <div>IMD0401 · Banco de Dados · Turma 01 · 2026.2</div>
+  <div><strong>Entrega 3 — Projeto lógico e protótipo (entrega final)</strong></div>
+  <div>07/12/2026</div>
+</section>
+
+<h1>Premissas</h1>
+<p>O SENTINEL segue as quatro premissas do trabalho:</p>
+<ul>
+<li><strong>(a) Dados públicos.</strong> A fonte é a API REST pública do GitHub (<code>https://api.github.com</code>), que entrega em
+JSON os repositórios, issues, pull requests e commits de repositórios públicos. É uma fonte aberta, documentada e identificada (item 04b).</li>
+<li><strong>(b) Uma dor real.</strong> Desenvolvedores e tech leads perdem tempo para descobrir <em>por que</em> uma escolha técnica foi feita,
+abrindo issues, PRs e commits um por um. Com o SENTINEL, a decisão fica registrada junto dos eventos ligados a ela e é encontrada por
+palavra-chave.</li>
+<li><strong>(c) Ferramentas fora do banco.</strong> A interface web, a API e os scripts do protótipo foram feitos com apoio de IA, conforme
+permitido. O banco de dados (minimundo, modelo, funções e esquema) segue a premissa (d).</li>
+<li><strong>(d) Decisões de dados.</strong> O minimundo, as regras, o modelo, as funções e o esquema derivam das decisões das Etapas 1 a 3.
+Cada escolha está justificada neste relatório, e cada estrutura do esquema é rastreável a uma entidade, relacionamento ou regra R.</li>
+</ul>
+<div class="todo"><strong>A PREENCHER / REVISAR:</strong> Confirme a redação das premissas (c) e (d) e como o uso de IA deve ser declarado antes de entregar.</div>
+
+<h1 class="page-break">Etapa 1 · Minimundo</h1>
+<h2>04 (a) O problema</h2>
+<p>Durante o desenvolvimento, decisões importantes ficam espalhadas entre issues, pull requests, commits e documentos. Meses depois,
+responder “por que essa biblioteca foi escolhida?” ou “o que motivou essa mudança?” exige uma busca manual em várias ferramentas.</p>
+<p><strong>Quem sofre:</strong> desenvolvedores que herdam código, tech leads e equipes pequenas e médias que usam o GitHub.
+<strong>Como contornam hoje:</strong> abrindo issues e PRs um a um, lendo <code>git log</code> e <code>git blame</code>, procurando em ADRs
+que ninguém atualiza, ou perguntando a quem ainda está na equipe. Quando a pessoa saiu, o motivo se perde.</p>
+
+<h2>04 (b) Os dados públicos</h2>
+<table class=""><thead><tr><th>Item</th><th>Descrição</th></tr></thead><tbody><tr><td>Nome</td><td>API REST do GitHub (versão fixada no cabeçalho <code>X-GitHub-Api-Version: 2022-11-28</code>)</td></tr><tr><td>Endereço</td><td><code>https://api.github.com</code>. Endpoints usados: <code>/repos/{dono}/{repo}</code> (repositório), <code>/repos/{dono}/{repo}/issues?state=all&amp;since=</code> (issues <em>e</em> pull requests), <code>/repos/{dono}/{repo}/commits?since=</code> (commits)</td></tr><tr><td>Formato</td><td>JSON por HTTPS, paginado (100 itens por página)</td></tr><tr><td>Volume</td><td>Depende do repositório. O do próprio projeto (<code>joapedu/sentinel</code>) tem cerca de 55 issues e PRs e 20 commits na branch principal; repositórios médios têm milhares. O coletor lê até 20 páginas por recurso a cada rodada (até 2.000 issues/PRs e 2.000 commits), e só o que mudou desde a última carga.</td></tr><tr><td>Frequência de atualização</td><td>Contínua: a fonte muda a cada issue, PR ou commit. O SENTINEL sincroniza a cada 6 horas e sob demanda.</td></tr><tr><td>Licença e uso</td><td>Acesso regido pelos Termos de Serviço e Termos da API do GitHub. O conteúdo de cada repositório público pertence aos autores, sob a licença do repositório (o <code>joapedu/sentinel</code> é MIT). Limite de 60 requisições/hora sem token e 5.000 com token.</td></tr></tbody></table>
+<h3>Amostra real (commit do próprio repositório, campos usados)</h3>
+<pre class="code">GET https://api.github.com/repos/joapedu/sentinel/commits?since=2026-11-30T00:00:00Z&amp;per_page=1
+[
+  {
+    &quot;sha&quot;: &quot;8a8fd18590a736fa92dbb95a77663d19e788048a&quot;,
+    &quot;html_url&quot;: &quot;https://github.com/joapedu/sentinel/commit/8a8fd18590a736fa92dbb95a77663d19e788048a&quot;,
+    &quot;author&quot;: { &quot;login&quot;: &quot;edurs2602&quot; },
+    &quot;commit&quot;: {
+      &quot;message&quot;: &quot;feat: CI com lint, containerização e ingestão do GitHub (Sprint 2)\n\n- CI: mvn verify ...&quot;,
+      &quot;author&quot;:    { &quot;name&quot;: &quot;edurs2602&quot;, &quot;date&quot;: &quot;2026-12-01T04:14:36Z&quot; },
+      &quot;committer&quot;: { &quot;date&quot;: &quot;2026-12-01T04:14:36Z&quot; }
+    }
+  }
+]</pre>
+<div class="todo"><strong>A PREENCHER / REVISAR:</strong> Substitua/complete a amostra pela saída real de <code>curl -s "https://api.github.com/repos/joapedu/sentinel/issues?state=all&amp;per_page=2"</code> (mostra issues e PRs com <code>number</code>, <code>title</code>, <code>state</code>, <code>pull_request.merged_at</code>).</div>
+<h2>04 (c) A solução</h2>
+<p>Um sistema web em que a equipe cadastra o projeto, vincula os repositórios públicos do GitHub e o sistema importa automaticamente
+issues, pull requests e commits. A equipe registra decisões técnicas e liga cada uma aos eventos que a motivaram e implementaram.
+O que antes não era possível: <strong>digitar um assunto e encontrar a decisão com a issue, o PR e os commits juntos</strong>
+(busca C1 e contexto C2), ver a linha do tempo do projeto (C3) e descobrir PRs que entraram no código sem decisão registrada (C5).</p>
+<h2>04 (d) O escopo</h2>
+<p><strong>Dentro:</strong> cadastro e autenticação com sessão revogável; projetos; vínculo de repositórios públicos; carga incremental de
+issues, PRs e commits; decisões técnicas com contexto e justificativa; vínculo decisão–evento; busca por palavra-chave com filtros e paginação;
+histórico do projeto; pendências; interface web e API REST.</p>
+<p><strong>Fora</strong> (e por quê): respostas com IA generativa, geração automática de decisões e busca semântica com embeddings (o valor
+inicial é ter uma base estruturada e confiável; IA viria depois, sobre ela); GitLab, Jira, Slack e Discord (uma fonte bem feita antes de várias);
+repositórios privados (premissa de dados públicos).</p>
+
+<h2>05 (a) Narrativa</h2>
+<p>Desenvolvedores, tech leads e equipes pequenas e médias usam o GitHub. Um usuário cadastrado cria projetos e vincula a eles repositórios
+públicos. Cada repositório gera eventos técnicos (issues, pull requests e commits), importados periodicamente da API do GitHub. Quando a equipe
+toma uma decisão — por exemplo, adotar uma biblioteca num módulo — registra-a no projeto, com o contexto e a justificativa, e a liga à issue que
+descreveu o problema, ao PR que implementou a mudança e aos commits envolvidos.</p>
+<p>Tudo o que acontece no projeto fica no histórico. Assim, quando alguém encontrar essa parte do sistema no futuro, consulta a decisão e recupera
+o contexto sem procurar em cada ferramenta. O que precisa ser lembrado: quem é dono de cada projeto, quais repositórios ele acompanha, os eventos
+importados, as decisões, os vínculos e a ordem das ações.</p>
+<h2>05 (b) Regras de existência</h2>
+<table class=""><thead><tr><th>Regra</th><th>Enunciado verificável</th></tr></thead><tbody><tr><td>R1 Usuário</td><td>Todo usuário tem email único e nome. Só usuário ativo e autenticado executa as operações protegidas.</td></tr><tr><td>R2 Projeto</td><td>Todo projeto pertence a exatamente 1 usuário (dono); um usuário tem 0..N projetos. O nome não se repete entre os projetos do mesmo dono.</td></tr><tr><td>R3 Repositório</td><td>Todo repositório pertence a exatamente 1 projeto; um projeto tem 0..N repositórios. Precisa existir no GitHub, ser público e não se repetir no mesmo projeto.</td></tr><tr><td>R4 Evento técnico</td><td>Todo evento pertence a exatamente 1 repositório; um repositório tem 0..N eventos. É ISSUE, PULL_REQUEST ou COMMIT, único pelo trio (repositório, tipo, id externo). Commits não têm estado; só PR pode estar MESCLADO.</td></tr><tr><td>R5 Decisão técnica</td><td>Toda decisão pertence a exatamente 1 projeto; um projeto tem 0..N decisões. Título (5–200) e justificativa (10–5000) são obrigatórios; contexto é opcional; a data não pode ser futura.</td></tr><tr><td>R6 Relacionamento</td><td>Uma decisão se liga a 0..N eventos e um evento a 0..N decisões. Só eventos do mesmo projeto da decisão; o mesmo vínculo não se repete.</td></tr><tr><td>R7 Histórico</td><td>Toda ação relevante (projeto criado, repositório vinculado/sincronizado ou com falha, decisão registrada/alterada, evento vinculado) gera 1 entrada no histórico do projeto, na mesma transação. O texto antigo de uma decisão alterada é preservado.</td></tr><tr><td>R8 Autenticação e sessão</td><td>Toda sessão pertence a exatamente 1 usuário; um usuário tem 0..N sessões. Operações protegidas exigem sessão não revogada e não expirada.</td></tr></tbody></table>
+<h2>05 (c) Origem e justificativa</h2>
+<table class=""><thead><tr><th>Regra</th><th>Origem</th><th>Por que foi adotada</th></tr></thead><tbody><tr><td>R1</td><td>Negócio</td><td>As operações precisam ser feitas por pessoas identificadas; email único evita contas duplicadas.</td></tr><tr><td>R2</td><td>Negócio + decisão do grupo</td><td>O projeto organiza e controla o acesso; o nome único por dono evita confusão na lista de projetos.</td></tr><tr><td>R3</td><td>Dados públicos + decisão do grupo</td><td>A fonte só expõe livremente repositórios públicos; vincular ao projeto dá contexto ao código e evita repositórios soltos.</td></tr><tr><td>R4</td><td>Dados públicos</td><td>O GitHub identifica issues/PRs pelo número e commits pelo SHA; o trio garante carga idempotente. Estados vêm de <code>state</code> e <code>merged_at</code>.</td></tr><tr><td>R5</td><td>Negócio</td><td>Registrar a escolha e o motivo preserva o conhecimento; limites de tamanho mantêm a busca útil.</td></tr><tr><td>R6</td><td>Negócio</td><td>Ligar a decisão aos acontecimentos concretos é o diferencial do produto; vínculos entre projetos diferentes não fazem sentido.</td></tr><tr><td>R7</td><td>Decisão do grupo</td><td>A linha do tempo permite entender a evolução e auditar mudanças nas decisões.</td></tr><tr><td>R8</td><td>Negócio (segurança)</td><td>Sessões revogadas não podem continuar autorizando acesso.</td></tr></tbody></table>
+<h1 class="page-break">Etapa 2 · Requisitos de dados</h1>
+<h2>06 (a) Entidades</h2>
+<table class=""><thead><tr><th>Entidade</th><th>Descrição</th><th>Chave</th><th>Forte/fraca</th></tr></thead><tbody><tr><td>E1 Usuário</td><td>Quem acessa o sistema</td><td>id_usuario</td><td>Forte</td></tr><tr><td>E2 Projeto</td><td>Projeto acompanhado por um usuário</td><td>id_projeto</td><td>Forte (participação total em POSSUI)</td></tr><tr><td>E3 Repositório</td><td>Repositório do GitHub vinculado a um projeto</td><td>id_repositorio</td><td>Forte (participação total em CONTEM)</td></tr><tr><td>E4 Evento técnico</td><td>Issue, pull request ou commit importado</td><td>id_evento</td><td>Forte (participação total em GERA)</td></tr><tr><td>E5 Decisão técnica</td><td>Escolha técnica com contexto e justificativa</td><td>id_decisao</td><td>Forte (participação total em REGISTRA)</td></tr><tr><td>E6 Relacionamento</td><td>Vínculo decisão–evento (N:M)</td><td>(id_decisao, id_evento)</td><td>Associativa — relacionamento VINCULA com atributo</td></tr><tr><td>E7 Histórico</td><td>Ação registrada no projeto</td><td>id_historico</td><td>Forte com participação total em ACONTECE (ver decisão de modelagem 3)</td></tr><tr><td>E8 Sessão</td><td>Sessão de autenticação de um usuário</td><td>id_sessao</td><td>Forte com participação total em ABRE</td></tr></tbody></table>
+<h2>06 (b) Atributos</h2><p class='small'>Todos simples e monovalorados. Armazenados, exceto <em>revogada</em> (derivado de data_revogacao).</p>
+<table class=""><thead><tr><th>Entidade</th><th>Atributo</th><th>Classificação</th><th>Origem</th></tr></thead><tbody><tr><td>Usuário</td><td>id_usuario, nome, email, senha_hash, ativo, data_cadastro</td><td>simples, monovalorados, armazenados</td><td>aplicação (nome e email informados no cadastro; senha só como hash)</td></tr><tr><td>Sessão</td><td>id_sessao, token_hash, data_criacao, data_expiracao, data_revogacao</td><td>simples, monovalorados, armazenados</td><td>aplicação</td></tr><tr><td>Sessão</td><td>revogada</td><td>simples, monovalorado, <strong>derivado</strong> (data_revogacao preenchida)</td><td>aplicação</td></tr><tr><td>Projeto</td><td>id_projeto, nome, descricao, data_criacao</td><td>simples, monovalorados, armazenados</td><td>aplicação</td></tr><tr><td>Repositório</td><td>id_repositorio, ultima_sincronizacao, sincronizacao_iniciada</td><td>simples, monovalorados, armazenados</td><td>aplicação</td></tr><tr><td>Repositório</td><td>dono, nome, url</td><td>simples, monovalorados, armazenados</td><td>GitHub: <code>full_name</code> e <code>html_url</code> de <code>/repos/{dono}/{repo}</code></td></tr><tr><td>Evento técnico</td><td>id_evento</td><td>simples, monovalorado, armazenado</td><td>aplicação</td></tr><tr><td>Evento técnico</td><td>tipo</td><td>simples, monovalorado, armazenado</td><td>GitHub: endpoint de origem (issues/commits) e presença de <code>pull_request</code></td></tr><tr><td>Evento técnico</td><td>id_externo, titulo, descricao, autor, estado, url, data_evento, atualizado_na_origem</td><td>simples, monovalorados, armazenados</td><td>GitHub: <code>number</code>/<code>sha</code>, <code>title</code>/1ª linha de <code>commit.message</code>, <code>body</code>/resto da mensagem, <code>user.login</code>/<code>author.login</code>, <code>state</code>+<code>merged_at</code>, <code>html_url</code>, <code>created_at</code>/<code>commit.author.date</code>, <code>updated_at</code>/<code>commit.committer.date</code></td></tr><tr><td>Decisão técnica</td><td>id_decisao, titulo, contexto, justificativa, status, autor, data_decisao</td><td>simples, monovalorados, armazenados</td><td>aplicação</td></tr><tr><td>Relacionamento</td><td>data_vinculo</td><td>simples, monovalorado, armazenado</td><td>aplicação</td></tr><tr><td>Histórico</td><td>id_historico, acao, descricao, detalhes, data_registro</td><td>simples, monovalorados, armazenados</td><td>aplicação (gravado por trigger)</td></tr></tbody></table>
+<p class='small'>Valores aceitos: tipo ∈ {ISSUE, PULL_REQUEST, COMMIT}; estado ∈ {ABERTO, FECHADO, MESCLADO} (commits sem estado); status ∈ {PROPOSED, ACCEPTED, DEPRECATED, REJECTED}; acao ∈ {PROJETO_CRIADO, REPOSITORIO_VINCULADO, REPOSITORIO_SINCRONIZADO, FALHA_SINCRONIZACAO, DECISAO_REGISTRADA, DECISAO_ALTERADA, EVENTO_VINCULADO}.</p>
+<h2>06 (c) Relacionamentos</h2>
+<table class=""><thead><tr><th>Relacionamento</th><th>Entidades</th><th>Cardinalidade</th><th>Participação</th><th>Regra</th></tr></thead><tbody><tr><td>POSSUI</td><td>Usuário – Projeto</td><td>1:N</td><td>Projeto total, Usuário parcial</td><td>R1, R2</td></tr><tr><td>CONTEM</td><td>Projeto – Repositório</td><td>1:N</td><td>Repositório total, Projeto parcial</td><td>R2, R3</td></tr><tr><td>GERA</td><td>Repositório – Evento técnico</td><td>1:N</td><td>Evento total, Repositório parcial</td><td>R3, R4</td></tr><tr><td>REGISTRA</td><td>Projeto – Decisão técnica</td><td>1:N</td><td>Decisão total, Projeto parcial</td><td>R2, R5</td></tr><tr><td>VINCULA (atributo data_vinculo)</td><td>Decisão técnica – Evento técnico</td><td>N:M</td><td>parcial nos dois lados</td><td>R6</td></tr><tr><td>ACONTECE</td><td>Projeto – Histórico</td><td>1:N</td><td>Histórico total, Projeto parcial</td><td>R7</td></tr><tr><td>ABRE</td><td>Usuário – Sessão</td><td>1:N</td><td>Sessão total, Usuário parcial</td><td>R1, R8</td></tr></tbody></table>
+<h2 class="page-break">07 (a) O ERD na notação de Chen</h2>
+<svg viewBox="0 0 1440 1010" xmlns="http://www.w3.org/2000/svg" class="erd" role="img" aria-label="Diagrama entidade-relacionamento do SENTINEL na notação de Chen">
+<style>.l{stroke:#222;stroke-width:1.4}.card{font:bold 14px sans-serif;fill:#b3261e;text-anchor:middle}.t{font:12px sans-serif;text-anchor:middle;dominant-baseline:middle}.e{font:bold 13px sans-serif;text-anchor:middle;dominant-baseline:middle}.r{font:bold 11px sans-serif;text-anchor:middle;dominant-baseline:middle}rect,polygon,ellipse{fill:#fff;stroke:#222;stroke-width:1.4}</style>
+<line x1="85" y1="255" x2="260" y2="330" class="l"/>
+<line x1="85" y1="305" x2="260" y2="330" class="l"/>
+<line x1="85" y1="355" x2="260" y2="330" class="l"/>
+<line x1="85" y1="405" x2="260" y2="330" class="l"/>
+<line x1="220" y1="245" x2="260" y2="330" class="l"/>
+<line x1="360" y1="250" x2="260" y2="330" class="l"/>
+<line x1="85" y1="740" x2="260" y2="790" class="l"/>
+<line x1="85" y1="790" x2="260" y2="790" class="l"/>
+<line x1="85" y1="840" x2="260" y2="790" class="l"/>
+<line x1="120" y1="905" x2="260" y2="790" class="l"/>
+<line x1="260" y1="925" x2="260" y2="790" class="l"/>
+<line x1="395" y1="890" x2="260" y2="790" class="l"/>
+<line x1="555" y1="255" x2="690" y2="330" class="l"/>
+<line x1="830" y1="255" x2="690" y2="330" class="l"/>
+<line x1="560" y1="410" x2="690" y2="330" class="l"/>
+<line x1="830" y1="410" x2="690" y2="330" class="l"/>
+<line x1="500" y1="55" x2="690" y2="90" class="l"/>
+<line x1="500" y1="120" x2="690" y2="90" class="l"/>
+<line x1="885" y1="40" x2="690" y2="90" class="l"/>
+<line x1="885" y1="92" x2="690" y2="90" class="l"/>
+<line x1="885" y1="144" x2="690" y2="90" class="l"/>
+<line x1="1080" y1="245" x2="1160" y2="330" class="l"/>
+<line x1="1235" y1="240" x2="1160" y2="330" class="l"/>
+<line x1="1350" y1="285" x2="1160" y2="330" class="l"/>
+<line x1="1350" y1="335" x2="1160" y2="330" class="l"/>
+<line x1="1335" y1="390" x2="1160" y2="330" class="l"/>
+<line x1="1300" y1="450" x2="1160" y2="330" class="l"/>
+<line x1="1350" y1="700" x2="1160" y2="790" class="l"/>
+<line x1="1355" y1="745" x2="1160" y2="790" class="l"/>
+<line x1="1355" y1="790" x2="1160" y2="790" class="l"/>
+<line x1="1355" y1="835" x2="1160" y2="790" class="l"/>
+<line x1="1345" y1="880" x2="1160" y2="790" class="l"/>
+<line x1="1045" y1="880" x2="1160" y2="790" class="l"/>
+<line x1="1160" y1="905" x2="1160" y2="790" class="l"/>
+<line x1="1255" y1="940" x2="1160" y2="790" class="l"/>
+<line x1="1040" y1="945" x2="1160" y2="790" class="l"/>
+<line x1="1160" y1="985" x2="1160" y2="790" class="l"/>
+<line x1="525" y1="705" x2="690" y2="790" class="l"/>
+<line x1="525" y1="755" x2="690" y2="790" class="l"/>
+<line x1="525" y1="805" x2="690" y2="790" class="l"/>
+<line x1="560" y1="870" x2="690" y2="790" class="l"/>
+<line x1="690" y1="900" x2="690" y2="790" class="l"/>
+<line x1="795" y1="885" x2="690" y2="790" class="l"/>
+<line x1="690" y1="960" x2="690" y2="790" class="l"/>
+<line x1="925" y1="885" x2="925" y2="790" class="l"/>
+<line x1="338.0" y1="330.0" x2="409.0" y2="330.0" class="l"/>
+<line x1="541.0" y1="332.6" x2="612.0" y2="332.6" class="l"/><line x1="541.0" y1="327.4" x2="612.0" y2="327.4" class="l"/>
+<text x="354.0" y="345.0" class="card">1</text>
+<text x="596.0" y="323.0" class="card">N</text>
+<line x1="768.0" y1="330.0" x2="859.0" y2="330.0" class="l"/>
+<line x1="991.0" y1="332.6" x2="1082.0" y2="332.6" class="l"/><line x1="991.0" y1="327.4" x2="1082.0" y2="327.4" class="l"/>
+<text x="784.0" y="345.0" class="card">1</text>
+<text x="1066.0" y="323.0" class="card">N</text>
+<line x1="1160.0" y1="353.0" x2="1160.0" y2="529.0" class="l"/>
+<line x1="1157.4" y1="591.0" x2="1157.4" y2="767.0" class="l"/><line x1="1162.6" y1="591.0" x2="1162.6" y2="767.0" class="l"/>
+<text x="1149.0" y="373.0" class="card">1</text>
+<text x="1171.0" y="755.0" class="card">N</text>
+<line x1="690.0" y1="353.0" x2="690.0" y2="529.0" class="l"/>
+<line x1="687.4" y1="591.0" x2="687.4" y2="767.0" class="l"/><line x1="692.6" y1="591.0" x2="692.6" y2="767.0" class="l"/>
+<text x="679.0" y="373.0" class="card">1</text>
+<text x="701.0" y="755.0" class="card">N</text>
+<line x1="768.0" y1="790.0" x2="859.0" y2="790.0" class="l"/>
+<line x1="991.0" y1="790.0" x2="1082.0" y2="790.0" class="l"/>
+<text x="784.0" y="805.0" class="card">N</text>
+<text x="1066.0" y="783.0" class="card">M</text>
+<line x1="260.0" y1="353.0" x2="260.0" y2="529.0" class="l"/>
+<line x1="257.4" y1="591.0" x2="257.4" y2="767.0" class="l"/><line x1="262.6" y1="591.0" x2="262.6" y2="767.0" class="l"/>
+<text x="249.0" y="373.0" class="card">1</text>
+<text x="271.0" y="755.0" class="card">N</text>
+<line x1="690.0" y1="307.0" x2="690.0" y2="241.0" class="l"/>
+<line x1="692.6" y1="179.0" x2="692.6" y2="113.0" class="l"/><line x1="687.4" y1="179.0" x2="687.4" y2="113.0" class="l"/>
+<text x="701.0" y="295.0" class="card">1</text>
+<text x="679.0" y="133.0" class="card">N</text>
+<ellipse cx="85" cy="255" rx="54" ry="17"/>
+<text x="85" y="255" class="t" text-decoration="underline">id_usuario</text>
+<ellipse cx="85" cy="305" rx="42" ry="17"/>
+<text x="85" y="305" class="t">nome</text>
+<ellipse cx="85" cy="355" rx="42" ry="17"/>
+<text x="85" y="355" class="t">email</text>
+<ellipse cx="85" cy="405" rx="54" ry="17"/>
+<text x="85" y="405" class="t">senha_hash</text>
+<ellipse cx="220" cy="245" rx="42" ry="17"/>
+<text x="220" y="245" class="t">ativo</text>
+<ellipse cx="360" cy="250" rx="64" ry="17"/>
+<text x="360" y="250" class="t">data_cadastro</text>
+<ellipse cx="85" cy="740" rx="50" ry="17"/>
+<text x="85" y="740" class="t" text-decoration="underline">id_sessao</text>
+<ellipse cx="85" cy="790" rx="54" ry="17"/>
+<text x="85" y="790" class="t">token_hash</text>
+<ellipse cx="85" cy="840" rx="61" ry="17"/>
+<text x="85" y="840" class="t">data_criacao</text>
+<ellipse cx="120" cy="905" rx="68" ry="17"/>
+<text x="120" y="905" class="t">data_expiracao</text>
+<ellipse cx="260" cy="925" rx="68" ry="17"/>
+<text x="260" y="925" class="t">data_revogacao</text>
+<ellipse cx="395" cy="890" rx="46" ry="17" stroke-dasharray="5 4"/>
+<text x="395" y="890" class="t">revogada</text>
+<ellipse cx="555" cy="255" rx="54" ry="17"/>
+<text x="555" y="255" class="t" text-decoration="underline">id_projeto</text>
+<ellipse cx="830" cy="255" rx="42" ry="17"/>
+<text x="830" y="255" class="t">nome</text>
+<ellipse cx="560" cy="410" rx="50" ry="17"/>
+<text x="560" y="410" class="t">descricao</text>
+<ellipse cx="830" cy="410" rx="61" ry="17"/>
+<text x="830" y="410" class="t">data_criacao</text>
+<ellipse cx="500" cy="55" rx="61" ry="17"/>
+<text x="500" y="55" class="t" text-decoration="underline">id_historico</text>
+<ellipse cx="500" cy="120" rx="42" ry="17"/>
+<text x="500" y="120" class="t">acao</text>
+<ellipse cx="885" cy="40" rx="50" ry="17"/>
+<text x="885" y="40" class="t">descricao</text>
+<ellipse cx="885" cy="92" rx="46" ry="17"/>
+<text x="885" y="92" class="t">detalhes</text>
+<ellipse cx="885" cy="144" rx="64" ry="17"/>
+<text x="885" y="144" class="t">data_registro</text>
+<ellipse cx="1080" cy="245" rx="68" ry="17"/>
+<text x="1080" y="245" class="t" text-decoration="underline">id_repositorio</text>
+<ellipse cx="1235" cy="240" rx="42" ry="17"/>
+<text x="1235" y="240" class="t">dono</text>
+<ellipse cx="1350" cy="285" rx="42" ry="17"/>
+<text x="1350" y="285" class="t">nome</text>
+<ellipse cx="1350" cy="335" rx="42" ry="17"/>
+<text x="1350" y="335" class="t">url</text>
+<ellipse cx="1335" cy="390" rx="90" ry="17"/>
+<text x="1335" y="390" class="t">ultima_sincronizacao</text>
+<ellipse cx="1300" cy="450" rx="97" ry="17"/>
+<text x="1300" y="450" class="t">sincronizacao_iniciada</text>
+<ellipse cx="1350" cy="700" rx="50" ry="17"/>
+<text x="1350" y="700" class="t" text-decoration="underline">id_evento</text>
+<ellipse cx="1355" cy="745" rx="42" ry="17"/>
+<text x="1355" y="745" class="t">tipo</text>
+<ellipse cx="1355" cy="790" rx="54" ry="17"/>
+<text x="1355" y="790" class="t">id_externo</text>
+<ellipse cx="1355" cy="835" rx="42" ry="17"/>
+<text x="1355" y="835" class="t">titulo</text>
+<ellipse cx="1345" cy="880" rx="50" ry="17"/>
+<text x="1345" y="880" class="t">descricao</text>
+<ellipse cx="1045" cy="880" rx="42" ry="17"/>
+<text x="1045" y="880" class="t">autor</text>
+<ellipse cx="1160" cy="905" rx="42" ry="17"/>
+<text x="1160" y="905" class="t">estado</text>
+<ellipse cx="1255" cy="940" rx="42" ry="17"/>
+<text x="1255" y="940" class="t">url</text>
+<ellipse cx="1040" cy="945" rx="57" ry="17"/>
+<text x="1040" y="945" class="t">data_evento</text>
+<ellipse cx="1160" cy="985" rx="90" ry="17"/>
+<text x="1160" y="985" class="t">atualizado_na_origem</text>
+<ellipse cx="525" cy="705" rx="54" ry="17"/>
+<text x="525" y="705" class="t" text-decoration="underline">id_decisao</text>
+<ellipse cx="525" cy="755" rx="42" ry="17"/>
+<text x="525" y="755" class="t">titulo</text>
+<ellipse cx="525" cy="805" rx="46" ry="17"/>
+<text x="525" y="805" class="t">contexto</text>
+<ellipse cx="560" cy="870" rx="64" ry="17"/>
+<text x="560" y="870" class="t">justificativa</text>
+<ellipse cx="690" cy="900" rx="42" ry="17"/>
+<text x="690" y="900" class="t">status</text>
+<ellipse cx="795" cy="885" rx="42" ry="17"/>
+<text x="795" y="885" class="t">autor</text>
+<ellipse cx="690" cy="960" rx="61" ry="17"/>
+<text x="690" y="960" class="t">data_decisao</text>
+<ellipse cx="925" cy="885" rx="61" ry="17"/>
+<text x="925" y="885" class="t">data_vinculo</text>
+<rect x="182.0" y="307.0" width="156" height="46"/>
+<text x="260" y="330" class="e">USUÁRIO</text>
+<rect x="182.0" y="767.0" width="156" height="46"/>
+<text x="260" y="790" class="e">SESSÃO</text>
+<rect x="612.0" y="307.0" width="156" height="46"/>
+<text x="690" y="330" class="e">PROJETO</text>
+<rect x="612.0" y="67.0" width="156" height="46"/>
+<text x="690" y="90" class="e">HISTÓRICO</text>
+<rect x="1082.0" y="307.0" width="156" height="46"/>
+<text x="1160" y="330" class="e">REPOSITÓRIO</text>
+<rect x="1082.0" y="767.0" width="156" height="46"/>
+<text x="1160" y="790" class="e">EVENTO_TÉCNICO</text>
+<rect x="612.0" y="767.0" width="156" height="46"/>
+<text x="690" y="790" class="e">DECISÃO_TÉCNICA</text>
+<polygon points="475,299.0 541.0,330 475,361.0 409.0,330"/>
+<text x="475" y="330" class="r">POSSUI</text>
+<polygon points="925,299.0 991.0,330 925,361.0 859.0,330"/>
+<text x="925" y="330" class="r">CONTEM</text>
+<polygon points="1160,529.0 1226.0,560 1160,591.0 1094.0,560"/>
+<text x="1160" y="560" class="r">GERA</text>
+<polygon points="690,529.0 756.0,560 690,591.0 624.0,560"/>
+<text x="690" y="560" class="r">REGISTRA</text>
+<polygon points="925,759.0 991.0,790 925,821.0 859.0,790"/>
+<text x="925" y="790" class="r">VINCULA</text>
+<polygon points="260,529.0 326.0,560 260,591.0 194.0,560"/>
+<text x="260" y="560" class="r">ABRE</text>
+<polygon points="690,179.0 756.0,210 690,241.0 624.0,210"/>
+<text x="690" y="210" class="r">ACONTECE</text>
+</svg>
+<svg viewBox="0 0 760 70" xmlns="http://www.w3.org/2000/svg" class="legend">
+<style>.lt{font:12px sans-serif;dominant-baseline:middle}rect,polygon,ellipse{fill:#fff;stroke:#222;stroke-width:1.3}
+.ll{stroke:#222;stroke-width:1.3}</style>
+<rect x="5" y="10" width="60" height="24"/><text x="72" y="22" class="lt">entidade</text>
+<polygon points="175,8 205,22 175,36 145,22"/><text x="212" y="22" class="lt">relacionamento</text>
+<ellipse cx="345" cy="22" rx="30" ry="13"/><text x="350" y="22" class="lt" text-anchor="middle" font-size="10">attr</text>
+<text x="380" y="22" class="lt">atributo</text>
+<ellipse cx="470" cy="22" rx="30" ry="13"/><text x="470" y="22" class="lt" text-anchor="middle" text-decoration="underline">id</text>
+<text x="505" y="22" class="lt">chave</text>
+<ellipse cx="580" cy="22" rx="30" ry="13" stroke-dasharray="5 4"/><text x="615" y="22" class="lt">derivado</text>
+<line x1="5" y1="55" x2="60" y2="55" class="ll"/><text x="66" y="55" class="lt">participação parcial</text>
+<line x1="230" y1="52" x2="285" y2="52" class="ll"/><line x1="230" y1="58" x2="285" y2="58" class="ll"/>
+<text x="291" y="55" class="lt">participação total</text>
+<text x="440" y="55" class="lt" fill="#b3261e" font-weight="bold">1 / N / M</text><text x="510" y="55" class="lt">cardinalidade</text>
+</svg>
+<h2>07 (b) Leitura do diagrama</h2>
+<ul>
+<li>Projeto, Repositório, Evento, Decisão, Histórico e Sessão têm participação <strong>total</strong> (linha dupla): nenhum deles existe
+sozinho. Não há projeto sem dono, repositório sem projeto, evento sem repositório, decisão sem projeto, ação sem projeto nem sessão sem usuário.</li>
+<li>Usuário e Projeto têm participação <strong>parcial</strong> do lado “1”: um usuário pode não ter projetos, e um projeto pode ainda não ter
+repositório, decisão nem eventos.</li>
+<li>VINCULA é <strong>N:M com participação parcial</strong>: uma decisão pode não ter eventos (registrada antes da implementação), e um evento
+pode não ter decisão (é exatamente o que a função C5 procura).</li>
+<li>Pela cadeia Evento → GERA → Repositório → CONTEM → Projeto, todo evento tem um único projeto. É o que permite exigir que decisão e evento
+ligados sejam do mesmo projeto (R6).</li>
+<li><em>revogada</em> é derivado: não é guardado, é calculado de data_revogacao.</li>
+</ul>
+<h2>07 (c) Decisões de modelagem</h2>
+<p><strong>1. Repositório como entidade, e não atributo de Projeto.</strong> A Sprint 1 guardava o repositório como texto em Projeto
+(<code>github_repo</code>). Como entidade, ele pode ter vários por projeto (1:N), tem atributos próprios (url, ultima_sincronizacao, a trava
+da sincronização) e é o dono dos eventos. Como atributo, seria multivalorado e os eventos ficariam presos ao projeto.</p>
+<p><strong>2. Relacionamento decisão–evento como entidade associativa, com chave composta.</strong> É N:M e tem atributo próprio (data_vinculo).
+No lógico vira tabela com PK (id_decisao, id_evento), sem id próprio. A chave composta é a própria regra “o vínculo não se repete” (R6),
+garantida pelo banco mesmo com dois cliques simultâneos.</p>
+<p><strong>3. Histórico como entidade (forte, com participação total), e não como log fora do banco nem como entidade fraca.</strong>
+Como entidade no banco, o histórico é gravado na mesma transação da ação (por trigger) e pode ser consultado (C3). Como log de aplicação,
+ficaria fora das transações e da busca. Ele tem identificador próprio (id_historico), então não precisa da chave do projeto para ser
+identificado; por isso é forte com participação total, e não fraca. O mesmo vale para Sessão.</p>
+<p><strong>4. revogada como atributo derivado.</strong> Guardar data_revogacao em vez de um booleano mantém a mesma informação e acrescenta
+<em>quando</em> a sessão foi encerrada, sem redundância.</p>
+
+<h1 class="page-break">Etapa 3 · Análise funcional</h1>
+<h2>Como as funções foram definidas</h2>
+<p>A partir da dor da Etapa 1, foram escritas as perguntas que um desenvolvedor faz ao sistema: qual decisão fala de tal assunto, o que levou
+a ela, o que aconteceu no projeto, o que entrou no código sem motivo registrado. Cada pergunta virou uma função de consulta. Depois, foi listado
+o que precisa ser gravado para essas consultas funcionarem: usuários, sessões, projetos, repositórios, a carga dos eventos e as decisões. Por fim,
+foi conferido que toda entidade e toda regra R aparecem em pelo menos uma função (tabela de cobertura).</p>
+<h2>08 Catálogo de funções</h2>
+<p>São 16 funções que tocam o banco: 7 de consulta (C) e 9 que alteram dados (A). As marcadas com ★ são as mais importantes para resolver a dor.</p>
+<table class=""><thead><tr><th>Cód.</th><th>Função</th><th>Ator</th><th>Tipo</th><th>Frequência</th><th>Regras</th><th>Lê / grava</th></tr></thead><tbody><tr><td>C1 ★</td><td>buscar_decisoes</td><td>usuário autenticado</td><td>consulta</td><td>alta</td><td>R2, R5, R6, R8</td><td>lê DECISAO, PROJETO, RELACIONAMENTO, EVENTO e retorna decisões paginadas com trecho</td></tr><tr><td>C2 ★</td><td>ver_contexto_decisao</td><td>usuário autenticado</td><td>consulta</td><td>alta</td><td>R2, R5, R6, R7</td><td>lê DECISAO, RELACIONAMENTO, EVENTO, REPOSITORIO e retorna a decisão com os eventos por tipo</td></tr><tr><td>C3</td><td>linha_do_tempo_projeto</td><td>usuário autenticado</td><td>consulta</td><td>média</td><td>R2, R7</td><td>lê HISTORICO e retorna as ações em ordem</td></tr><tr><td>C4</td><td>listar_eventos_repositorio</td><td>usuário autenticado</td><td>consulta</td><td>média</td><td>R2, R3, R4</td><td>lê REPOSITORIO, EVENTO e retorna eventos filtrados</td></tr><tr><td>C5</td><td>eventos_sem_decisao</td><td>tech lead</td><td>consulta</td><td>baixa</td><td>R4, R6</td><td>lê REPOSITORIO, EVENTO, RELACIONAMENTO e retorna PRs mesclados sem decisão</td></tr><tr><td>C6</td><td>listar_projetos</td><td>usuário autenticado</td><td>consulta</td><td>alta</td><td>R1, R2</td><td>lê PROJETO, REPOSITORIO, DECISAO e retorna projetos com contagens</td></tr><tr><td>C7</td><td>validar_sessao</td><td>sistema</td><td>consulta</td><td>muito alta</td><td>R8</td><td>lê SESSAO, USUARIO e retorna acesso liberado ou negado</td></tr><tr><td>A1</td><td>cadastrar_usuario</td><td>visitante</td><td>alteração</td><td>baixa</td><td>R1</td><td>grava USUARIO</td></tr><tr><td>A2</td><td>fazer_login</td><td>usuário cadastrado</td><td>alteração</td><td>média</td><td>R1, R8</td><td>lê USUARIO, grava SESSAO</td></tr><tr><td>A3</td><td>fazer_logout</td><td>usuário autenticado</td><td>alteração</td><td>média</td><td>R8</td><td>grava SESSAO (revoga)</td></tr><tr><td>A4</td><td>criar_projeto</td><td>usuário autenticado</td><td>alteração</td><td>baixa</td><td>R1, R2, R7</td><td>grava PROJETO e HISTORICO</td></tr><tr><td>A5</td><td>vincular_repositorio</td><td>usuário autenticado</td><td>alteração</td><td>baixa</td><td>R2, R3, R7</td><td>lê API do GitHub, grava REPOSITORIO e HISTORICO</td></tr><tr><td>A6</td><td>sincronizar_repositorio</td><td>agendador ou usuário</td><td>alteração</td><td>4×/dia</td><td>R3, R4, R7</td><td>lê API do GitHub, grava EVENTO, REPOSITORIO e HISTORICO</td></tr><tr><td>A7 ★</td><td>registrar_decisao</td><td>usuário autenticado</td><td>alteração</td><td>média</td><td>R2, R5, R6, R7</td><td>grava DECISAO, RELACIONAMENTO e HISTORICO</td></tr><tr><td>A8</td><td>vincular_evento</td><td>usuário autenticado</td><td>alteração</td><td>média</td><td>R6, R7</td><td>grava RELACIONAMENTO e HISTORICO</td></tr><tr><td>A9</td><td>atualizar_decisao</td><td>usuário autenticado</td><td>alteração</td><td>baixa</td><td>R5, R7</td><td>grava DECISAO e HISTORICO (valor antigo)</td></tr></tbody></table>
+<h3>Cobertura das entidades do ERD (L = lê, G = grava)</h3>
+<table class=""><thead><tr><th>Função</th><th>Usuário</th><th>Projeto</th><th>Repositório</th><th>Evento</th><th>Decisão</th><th>Relac.</th><th>Histórico</th><th>Sessão</th></tr></thead><tbody><tr><td>C1</td><td></td><td>L</td><td></td><td>L</td><td>L</td><td>L</td><td></td><td>L</td></tr><tr><td>C2</td><td></td><td>L</td><td>L</td><td>L</td><td>L</td><td>L</td><td></td><td>L</td></tr><tr><td>C3</td><td></td><td>L</td><td></td><td></td><td></td><td></td><td>L</td><td>L</td></tr><tr><td>C4</td><td></td><td>L</td><td>L</td><td>L</td><td></td><td></td><td></td><td>L</td></tr><tr><td>C5</td><td></td><td>L</td><td>L</td><td>L</td><td></td><td>L</td><td></td><td>L</td></tr><tr><td>C6</td><td></td><td>L</td><td>L</td><td></td><td>L</td><td></td><td></td><td>L</td></tr><tr><td>C7</td><td>L</td><td></td><td></td><td></td><td></td><td></td><td></td><td>L</td></tr><tr><td>A1</td><td>LG</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td>A2</td><td>L</td><td></td><td></td><td></td><td></td><td></td><td></td><td>G</td></tr><tr><td>A3</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td>LG</td></tr><tr><td>A4</td><td></td><td>LG</td><td></td><td></td><td></td><td></td><td>G</td><td>L</td></tr><tr><td>A5</td><td></td><td>L</td><td>LG</td><td></td><td></td><td></td><td>G</td><td>L</td></tr><tr><td>A6</td><td></td><td></td><td>LG</td><td>G</td><td></td><td></td><td>G</td><td>L*</td></tr><tr><td>A7</td><td></td><td>L</td><td>L</td><td>L</td><td>G</td><td>G</td><td>G</td><td>L</td></tr><tr><td>A8</td><td></td><td>L</td><td>L</td><td>L</td><td>L</td><td>G</td><td>G</td><td>L</td></tr><tr><td>A9</td><td></td><td>L</td><td></td><td></td><td>LG</td><td></td><td>G</td><td>L</td></tr></tbody></table>
+<p class='small'>Toda coluna tem pelo menos uma marca, então nenhuma entidade ficou sem uso. As funções protegidas leem SESSÃO porque passam antes por C7. *A6 automática roda pelo agendador, sem sessão.</p>
+<h3>As três funções mais importantes</h3>
+<ul><li>★ <strong>C1 buscar_decisoes</strong>: a resposta direta à dor; a pessoa digita um assunto e encontra a decisão sem abrir o GitHub.</li>
+<li>★ <strong>C2 ver_contexto_decisao</strong>: mostra o porquê completo, com a issue, o PR e os commits.</li>
+<li>★ <strong>A7 registrar_decisao</strong>: é por onde o conhecimento entra; sem ela, C1 e C2 não teriam o que mostrar.</li></ul>
+<h2>09 Specs de transação</h2>
+<p>Mesmo formato do exemplo do enunciado. Nas consultas aparece o índice; nas gravações, o que precisa acontecer na mesma transação.
+Toda função protegida passa antes por validar_sessao (C7) e só acessa projetos do usuário da sessão (R2, R8).</p>
+<h3>Consultas</h3>
+<pre class="spec">funcao: buscar_decisoes                                        (C1 ★)
+ator: usuário autenticado, pela tela Busca
+entrada:
+  id_projeto: uuid, obrigatório, projeto do usuário da sessão
+  palavra_chave: texto, obrigatório, de 2 a 100 caracteres (ex.: banco)
+  data_inicio: data AAAA-MM-DD, opcional
+  data_fim: data AAAA-MM-DD, opcional, não pode ser antes de data_inicio
+  tipo_evento: ISSUE, PULL_REQUEST ou COMMIT, opcional
+  pagina: inteiro a partir de 0, padrão 0
+  tamanho_pagina: inteiro de 1 a 50, padrão 10
+le: PROJETO (owner_id), DECISAO_TECNICA (title, context, description, decision_date, search_vector),
+    RELACIONAMENTO (contagem) e EVENTO_TECNICO (type, só quando tipo_evento vier)
+escreve: nada, somente leitura
+regra: busca a palavra (com radical em português) em título, contexto e justificativa (R5), só no
+       projeto do usuário (R2, R8). Com tipo_evento, só decisões ligadas a esse tipo de evento (R6)
+retorna: id, título, trecho da justificativa com os termos destacados, data, quantidade de eventos
+         ligados e relevância, da mais relevante para a menos (empate: mais recente), mais o total
+frequencia: alta, a cada busca na tela principal
+indice: GIN em DECISAO_TECNICA (search_vector) e DECISAO_TECNICA (project_id, decision_date DESC)
+implementacao: função SQL buscar_decisoes(...) — GET /projects/{id}/decisions/search
+porque: é a função que resolve a dor: acha o motivo de uma escolha sem abrir o GitHub</pre>
+<pre class="spec">funcao: ver_contexto_decisao                                   (C2 ★)
+ator: usuário autenticado, ao abrir um resultado da busca
+entrada:
+  id_projeto: uuid, obrigatório, projeto do usuário
+  id_decisao: uuid, obrigatório, decisão desse projeto
+le: DECISAO_TECNICA (todos os campos), RELACIONAMENTO (event_id, created_at),
+    EVENTO_TECNICO (type, external_id, title, author, state, url, occurred_at) e REPOSITORIO (owner, name)
+escreve: nada, somente leitura
+regra: só mostra eventos ligados à decisão (R6), com os vínculos preservados (R7)
+retorna: a decisão e os eventos ligados separados por tipo (ISSUE, PULL_REQUEST, COMMIT), ordenados
+         por data, com o repositório e o link de cada um no GitHub
+frequencia: alta, cada resultado aberto
+indice: RELACIONAMENTO (decision_id, event_id), que é a chave primária
+implementacao: GET /projects/{id}/decisions/{decisionId}/context
+porque: mostra o contexto inteiro: a issue com o problema, o PR com a mudança e os commits</pre>
+<pre class="spec">funcao: linha_do_tempo_projeto                                 (C3)
+ator: usuário autenticado, pela aba Linha do tempo
+entrada:
+  id_projeto: uuid, obrigatório, projeto do usuário
+  data_inicio, data_fim: datas AAAA-MM-DD, opcionais (fim não antes do início)
+  acao: lista de ações do histórico separadas por vírgula, opcional
+  pagina: inteiro a partir de 0; tamanho_pagina: 1 a 100, padrão 20
+le: HISTORICO (action, description, details, created_at)
+escreve: nada, somente leitura
+regra: recupera as ações do projeto sem perder a ordem (R7)
+retorna: ação, descrição, detalhes (JSON) e data, da mais recente para a mais antiga
+frequencia: média
+indice: HISTORICO (project_id, created_at DESC)
+implementacao: GET /projects/{id}/timeline
+porque: quem chega novo no projeto entende a ordem dos acontecimentos</pre>
+<pre class="spec">funcao: listar_eventos_repositorio                             (C4)
+ator: usuário autenticado, ao escolher eventos para ligar a uma decisão
+entrada:
+  id_projeto, id_repositorio: uuid, obrigatórios, repositório de um projeto do usuário
+  tipo: ISSUE, PULL_REQUEST ou COMMIT, opcional
+  estado: ABERTO, FECHADO ou MESCLADO, opcional
+  texto: 2 a 100 caracteres, opcional, procurado no título, autor e número/SHA
+  pagina: a partir de 0; tamanho_pagina: 1 a 50, padrão 20
+le: REPOSITORIO (project_id) e EVENTO_TECNICO
+escreve: nada, somente leitura
+regra: só eventos de repositórios vinculados ao projeto (R3, R4)
+retorna: id, tipo, número/SHA, título, descrição, autor, estado, url e data, do mais recente
+frequencia: média
+indice: EVENTO_TECNICO (repository_id, type, occurred_at DESC)
+implementacao: GET /projects/{id}/repositories/{repoId}/events
+porque: o usuário precisa achar a issue ou o PR certo antes de ligar à decisão</pre>
+<pre class="spec">funcao: eventos_sem_decisao                                    (C5)
+ator: tech lead, pela aba Pendências
+entrada:
+  id_projeto: uuid, obrigatório, projeto do usuário
+  dias: inteiro de 1 a 365, padrão 30
+le: REPOSITORIO, EVENTO_TECNICO (type, state, occurred_at) e RELACIONAMENTO
+escreve: nada, somente leitura
+regra: PR MESCLADO nos últimos N dias que não aparece em nenhum vínculo (R4, R6)
+retorna: id do evento, repositório, número, título, autor, data e url, do mais recente
+frequencia: baixa, cerca de uma vez por semana
+indice: parcial EVENTO_TECNICO (repository_id, occurred_at DESC) WHERE PR mesclado;
+        RELACIONAMENTO (event_id)
+implementacao: função SQL eventos_sem_decisao(...) — GET /projects/{id}/pending-events
+porque: mostra mudanças que entraram no código sem o motivo registrado</pre>
+<pre class="spec">funcao: listar_projetos                                        (C6)
+ator: usuário autenticado, logo depois do login
+entrada: filtro de nome (opcional), pagina, tamanho_pagina (1 a 100)
+le: PROJETO (id, name, description, created_at), REPOSITORIO e contagem de DECISAO_TECNICA
+escreve: nada, somente leitura
+regra: só os projetos do usuário (R1, R2)
+retorna: projetos com repositórios, quantidade de repositórios e de decisões, do mais recente
+frequencia: alta
+indice: PROJETO (owner_id); REPOSITORIO (project_id, ...); DECISAO_TECNICA (project_id, ...)
+implementacao: GET /projects (duas consultas agregadas por página, sem N+1)
+porque: é a porta de entrada: o usuário escolhe em qual projeto vai trabalhar</pre>
+<pre class="spec">funcao: validar_sessao                                         (C7)
+ator: o próprio sistema, antes de toda função protegida
+entrada: token JWT no cabeçalho Authorization, com o claim sid (id da sessão)
+le: SESSAO (id, user_id, expires_at, revoked_at) e USUARIO (active)
+escreve: nada, somente leitura
+regra: a sessão vale só se não estiver revogada, não estiver expirada e o usuário estiver ativo (R8)
+retorna: segue a requisição, ou 401 (problem details) se a sessão não valer
+frequencia: muito alta, em toda requisição protegida
+indice: SESSAO (id), chave primária; SESSAO (token_hash), único
+implementacao: filtro SessionValidationFilter + SessionValidator
+porque: garante que sessão encerrada não acessa mais nada</pre>
+<h3>Gravações</h3>
+<pre class="spec">funcao: cadastrar_usuario                                      (A1)
+ator: visitante, pela tela Criar conta
+entrada:
+  nome: texto, opcional na API (padrão: parte do email antes do @), de 2 a 100 caracteres
+  email: texto, obrigatório, formato de email, até 320 caracteres
+  senha: texto, obrigatório, de 12 a 72 caracteres (limite do bcrypt)
+le: USUARIO (email)
+escreve: USUARIO, insere uma linha; a senha é guardada só como hash bcrypt
+regra: email não pode repetir (R1)
+retorna: tokens da sessão e os dados públicos do usuário, ou 409 se o email já existir
+frequencia: baixa, uma vez por pessoa
+transacao: inserção única; a unicidade do email é garantida pelo índice único ux_users_email</pre>
+<pre class="spec">funcao: fazer_login                                            (A2)
+ator: usuário cadastrado, pela tela Entrar
+entrada: email e senha, obrigatórios
+le: USUARIO (id, email, password_hash, active)
+escreve: SESSAO, insere uma linha (token_hash, created_at, expires_at)
+regra: só cria sessão se email e senha baterem e o usuário estiver ativo (R1, R8)
+retorna: access token (15 min, com sid) e refresh token (30 dias), ou a mesma mensagem de erro
+         para email ou senha errados
+frequencia: média
+transacao: inserção única</pre>
+<pre class="spec">funcao: fazer_logout                                           (A3)
+ator: usuário autenticado
+entrada: refresh token, obrigatório
+le: SESSAO (token_hash)
+escreve: SESSAO, preenche revoked_at
+regra: depois disso nem o refresh nem o access token da sessão autorizam mais nada (R8)
+retorna: 204
+transacao: a atualização é confirmada antes da resposta; a próxima validar_sessao já a enxerga</pre>
+<pre class="spec">funcao: criar_projeto                                          (A4)
+ator: usuário autenticado, pela tela Meus projetos
+entrada:
+  nome: texto, obrigatório, de 3 a 120 caracteres
+  descricao: texto, opcional, até 1000 caracteres
+  repositorio: owner/repo, opcional (dispara A5 antes de gravar)
+le: PROJETO (nomes dos projetos do mesmo dono)
+escreve: PROJETO, insere uma linha; HISTORICO, insere PROJETO_CRIADO (trigger)
+regra: o projeto pertence ao usuário da sessão e o nome não repete entre os projetos dele (R1, R2);
+       a criação fica no histórico (R7)
+retorna: o projeto, ou 409 se o nome já existir para esse usuário
+frequencia: baixa
+transacao: projeto e histórico na mesma transação (o trigger roda dentro dela); a unicidade é
+           garantida pelo índice único (owner_id, lower(name))</pre>
+<pre class="spec">funcao: vincular_repositorio                                   (A5)
+ator: usuário autenticado, dono do projeto
+entrada:
+  id_projeto: uuid, obrigatório, projeto do usuário
+  dono: texto, obrigatório, de 1 a 39 caracteres (letras, números e hífen)
+  nome: texto, obrigatório, de 1 a 100 caracteres (letras, números, &#x27;.&#x27;, &#x27;_&#x27; e &#x27;-&#x27;)
+le: PROJETO, REPOSITORIO (mesmo dono e nome no projeto) e a API GET /repos/{dono}/{nome}
+    (pelo coletor Go, RPC GetRepository)
+escreve: REPOSITORIO, insere uma linha com o nome canônico e a url vindos da API;
+         HISTORICO, insere REPOSITORIO_VINCULADO (trigger)
+regra: o repositório precisa existir no GitHub, ser público e não estar repetido no projeto (R2, R3)
+retorna: o repositório, ou 404 (não existe), 422 (privado), 409 (já vinculado), 503 (coletor fora)
+frequencia: baixa
+transacao: a chamada à API acontece ANTES de abrir a transação, para o banco não ficar travado
+           esperando a rede; depois, repositório e histórico entram juntos</pre>
+<pre class="spec">funcao: sincronizar_repositorio                                (A6)
+ator: agendador do sistema a cada 6 horas, ou usuário pelo botão Sincronizar agora
+entrada: id_projeto e id_repositorio: uuid, obrigatórios
+le: REPOSITORIO (owner, name, last_synced_at, sync_started_at) e a API do GitHub
+    (issues, pull requests e commits, pelo coletor Go via gRPC com prazo)
+escreve: EVENTO_TECNICO (insere os novos e atualiza os que mudaram);
+         REPOSITORIO (last_synced_at, sync_started_at);
+         HISTORICO (REPOSITORIO_SINCRONIZADO com os totais, ou FALHA_SINCRONIZACAO com o motivo)
+regra: um evento é único pelo trio (repositório, tipo, id externo) (R4); só roda em repositório
+       vinculado (R3); cada carga fica no histórico (R7); uma por repositório de cada vez e
+       no máximo uma a cada 10 minutos
+retorna: quantidade de eventos recebidos, inseridos e atualizados, ou 409 / 503
+frequencia: 4 vezes ao dia por repositório (agendador) + botão manual
+transacao: (1) UPDATE condicional em sync_started_at faz a trava, atômico no PostgreSQL;
+           (2) a chamada gRPC é feita fora de transação; (3) uma transação por lote de 100 eventos
+           com INSERT ... ON CONFLICT DO UPDATE; (4) no fim, SELECT ... FOR UPDATE no repositório,
+           last_synced_at e histórico juntos. Em falha, last_synced_at não muda.</pre>
+<pre class="spec">funcao: registrar_decisao                                      (A7 ★)
+ator: usuário autenticado, pela tela Nova decisão
+entrada:
+  id_projeto: uuid, obrigatório, projeto do usuário
+  titulo: texto, obrigatório, de 5 a 200 caracteres
+  contexto: texto, opcional, até 5000 caracteres (o problema que levou à decisão)
+  justificativa: texto, obrigatório, de 10 a 5000 caracteres
+  status: PROPOSED, ACCEPTED, DEPRECATED ou REJECTED; autor: até 120 caracteres
+  data_decisao: AAAA-MM-DD, opcional, padrão hoje, não pode ser no futuro
+  eventos: lista de id de evento, de 0 a 50 itens, sem repetição
+le: PROJETO, EVENTO_TECNICO e REPOSITORIO (cada evento precisa ser de um repositório do projeto)
+escreve: DECISAO_TECNICA (uma linha), RELACIONAMENTO (uma linha por evento),
+         HISTORICO (DECISAO_REGISTRADA e EVENTO_VINCULADO, por trigger)
+regra: a decisão pertence a um projeto (R2, R5); só liga eventos que existem e são do mesmo
+       projeto (R6, conferido pela aplicação e garantido pelo trigger); fica no histórico (R7)
+retorna: a decisão, ou 422 dizendo qual evento é inválido
+frequencia: média
+transacao: decisão, vínculos e histórico na mesma transação; se um evento for inválido, nada é gravado</pre>
+<pre class="spec">funcao: vincular_evento                                        (A8)
+ator: usuário autenticado, na tela da decisão
+entrada: id_projeto, id_decisao e id_evento: uuid, obrigatórios
+le: DECISAO_TECNICA, EVENTO_TECNICO e REPOSITORIO
+escreve: RELACIONAMENTO (uma linha); HISTORICO (EVENTO_VINCULADO, por trigger)
+regra: decisão e evento do mesmo projeto (trigger, SQLSTATE SN001) e o vínculo não pode repetir (R6)
+retorna: o evento vinculado, ou 409 se o vínculo já existir, 422 se o evento for de outro projeto
+frequencia: média
+transacao: vínculo e histórico juntos; a PK (decision_id, event_id) com ON CONFLICT DO NOTHING
+           impede o mesmo vínculo duas vezes, mesmo com dois cliques ao mesmo tempo</pre>
+<pre class="spec">funcao: atualizar_decisao                                      (A9)
+ator: usuário autenticado, na tela da decisão
+entrada: id_decisao; titulo, contexto e justificativa com as mesmas validações de A7, opcionais,
+         mas pelo menos um precisa vir
+le: DECISAO_TECNICA (valores atuais)
+escreve: DECISAO_TECNICA (campos enviados); HISTORICO (DECISAO_ALTERADA com o valor ANTIGO dos
+         campos que mudaram, em JSONB, por trigger)
+regra: a decisão continua no mesmo projeto (R5) e o texto antigo não se perde (R7)
+retorna: a decisão atualizada
+frequencia: baixa
+transacao: ler, atualizar e gravar histórico na mesma transação, com a linha travada (SELECT ... FOR UPDATE)</pre>
+<h2 class="page-break">10 Carga, atualização e transações</h2>
+<h3>(a) Carga</h3>
+<p>Os dados chegam por chamadas à API REST do GitHub. Não há download de arquivo nem raspagem. Quem chama é o serviço coletor
+(em Go), a pedido do serviço principal, via gRPC (função A6).</p>
+<ul>
+<li><strong>Primeira carga:</strong> ao vincular o repositório (A5) e sincronizar, o coletor busca <code>/issues?state=all</code> (que traz issues
+<em>e</em> PRs) e <code>/commits</code> desde 30 dias atrás, 100 itens por página, em paralelo.</li>
+<li><strong>Atualização:</strong> a cada 6 horas o agendador roda A6 para cada repositório, buscando só o que mudou desde
+<code>last_synced_at</code> (parâmetro <code>since</code>). O usuário também pode sincronizar na hora, no máximo uma vez a cada 10 minutos.</li>
+<li><strong>Por que 6 horas:</strong> a API permite 60 requisições/hora sem token e 5.000 com token; como só vem o que mudou, cada rodada gasta poucas
+requisições, e equipes pequenas não precisam do dado a cada minuto.</li>
+</ul>
+<table class=""><thead><tr><th>Campo na API (JSON)</th><th>Vira em EVENTO_TECNICO</th><th>Transformação</th></tr></thead><tbody><tr><td>number (issue/PR)</td><td>external_id</td><td>número convertido para texto</td></tr><tr><td>sha (commit)</td><td>external_id</td><td>guardado como veio</td></tr><tr><td>title</td><td>title</td><td>espaços das pontas removidos; vazio vira “(sem título)”; até 500 caracteres</td></tr><tr><td>1ª linha de commit.message</td><td>title (commit)</td><td>a mensagem é quebrada na primeira linha</td></tr><tr><td>body, ou resto da mensagem</td><td>description</td><td>espaços removidos; texto vazio vira nulo</td></tr><tr><td>user.login / author.login ou commit.author.name</td><td>author</td><td>login quando existe; senão o nome do autor</td></tr><tr><td>state e pull_request.merged_at</td><td>state</td><td>open → ABERTO, closed → FECHADO, PR com merged_at → MESCLADO; commit sem estado</td></tr><tr><td>created_at / commit.author.date</td><td>occurred_at</td><td>data ISO 8601 em UTC</td></tr><tr><td>updated_at / commit.committer.date</td><td>source_updated_at</td><td>data ISO 8601 em UTC</td></tr><tr><td>html_url</td><td>url</td><td>guardado como veio</td></tr><tr><td>presença de pull_request; endpoint</td><td>type</td><td>ISSUE, PULL_REQUEST ou COMMIT</td></tr></tbody></table>
+<h3>(b) Problemas da fonte</h3>
+<table class=""><thead><tr><th>Problema</th><th>O que o sistema faz</th></tr></thead><tbody><tr><td>Registro duplicado</td><td>O trio (repository_id, type, external_id) é UNIQUE e a gravação é <code>INSERT ... ON CONFLICT DO UPDATE</code>: rodar a carga duas vezes dá o mesmo resultado.</td></tr><tr><td>Campo vazio</td><td>Título vazio vira “(sem título)”; descrição, autor e url vazios viram nulos. Sem id externo, sem data ou (issue/PR) sem estado, o item é descartado e contado em <code>details.descartados</code> do histórico.</td></tr><tr><td>Mudança de formato</td><td>A versão da API é fixada no cabeçalho; o contrato entre coletor e API é tipado (Protocol Buffers). Itens que não passam nas regras são descartados, e os CHECKs do banco recusam valores fora do vocabulário.</td></tr><tr><td>Falha no meio da carga</td><td>Cada lote de 100 eventos é uma transação. Em falha, <code>last_synced_at</code> não muda, a falha vai para o histórico (FALHA_SINCRONIZACAO) e a próxima rodada busca de novo a partir do mesmo ponto; o UNIQUE impede duplicar o que já tinha entrado.</td></tr><tr><td>Limite de requisições</td><td>403/429 vira erro RESOURCE_EXHAUSTED no coletor e 503 na API; a sincronização fica registrada como falha e é refeita na próxima rodada.</td></tr><tr><td>Repositório apagado ou privado</td><td>A API responde 404 (ou <code>private: true</code> no vínculo). Os eventos já importados continuam (R7) e é gravado FALHA_SINCRONIZACAO; as decisões não são afetadas.</td></tr></tbody></table>
+<h3>(c) Transações</h3><p>As consultas só leem dados confirmados: uma busca nunca vê um lote pela metade.</p>
+<table class=""><thead><tr><th>Função</th><th>O que precisa</th><th>O que aconteceria sem isso</th></tr></thead><tbody><tr><td>A7 registrar_decisao</td><td>Atômica: decisão, vínculos e histórico entram juntos ou nada entra.</td><td>Falha no terceiro vínculo deixaria uma decisão pela metade, sem parte dos eventos e sem histórico.</td></tr><tr><td>A6 sincronizar_repositorio</td><td>Atômica por lote e isolada por repositório (trava em <code>sync_started_at</code>).</td><td>Agendador e botão juntos baixariam os mesmos itens, e um poderia gravar <code>last_synced_at</code> antes do outro terminar, pulando eventos.</td></tr><tr><td>A9 atualizar_decisao</td><td>Atômica, com a linha travada (<code>SELECT ... FOR UPDATE</code>).</td><td>Duas edições simultâneas: a segunda apagaria a primeira e o histórico guardaria o valor antigo errado.</td></tr><tr><td>A8 vincular_evento</td><td>Atômica, com a chave primária composta.</td><td>Dois cliques simultâneos criariam o mesmo vínculo duas vezes.</td></tr><tr><td>A4 criar_projeto e A5 vincular_repositorio</td><td>Linha principal e histórico juntos (trigger na mesma transação).</td><td>Projeto ou repositório sem registro no histórico, quebrando a linha do tempo (R7).</td></tr><tr><td>A1 cadastrar_usuario</td><td>Índice único no email.</td><td>Dois cadastros simultâneos com o mesmo email passariam na verificação e os dois seriam gravados.</td></tr><tr><td>A3 fazer_logout</td><td>Atualização confirmada antes da resposta.</td><td>Uma requisição logo depois do logout ainda seria aceita, contrariando R8.</td></tr></tbody></table>
+<h1 class="page-break">Histórico de alterações (Etapas 1 a 3)</h1>
+<p>O que mudou nas Etapas 1 a 3 desde a Entrega 2, e por quê.</p>
+<div class="todo"><strong>A PREENCHER / REVISAR:</strong> Inclua aqui, primeiro, as correções pedidas pelo professor na avaliação da Entrega 2 (seção, o que foi pedido, o que foi feito). O enunciado exige que elas apareçam.</div>
+<table class=""><thead><tr><th>Seção</th><th>O que mudou</th><th>Por quê</th></tr></thead><tbody><tr><td>Capa</td><td>Título da entrega, data e disciplina/turma</td><td>Entrega 3</td></tr><tr><td>04 (b) Dados públicos</td><td>Acrescentados volume, frequência de atualização, licença e amostra real</td><td>Itens exigidos pelo enunciado que faltavam</td></tr><tr><td>04 (a) Problema</td><td>Acrescentado como o problema é contornado hoje</td><td>Item exigido pelo enunciado</td></tr><tr><td>05 (b) Regras</td><td>Regras reescritas de forma verificável, com cardinalidades e o que é obrigatório/opcional</td><td>O enunciado pede regras verificáveis</td></tr><tr><td>06 (a) Entidades</td><td>Histórico e Sessão classificados como fortes com participação total (antes: “depende de”)</td><td>Têm chave própria; ver decisão de modelagem 3</td></tr><tr><td>06 (b) Atributos</td><td>Usuário: ativo. Repositório: sincronizacao_iniciada. Evento: atualizado_na_origem. Decisão: status e autor. Histórico: detalhes. Sessão: data_revogacao (revogada passa a ser derivado). Origem de cada atributo indicada pelo campo/endpoint do GitHub.</td><td>Necessários para A6 (carga incremental e trava), A9 (valor antigo) e R8</td></tr><tr><td>07 ERD</td><td>Diagrama na notação de Chen, com nomes dos relacionamentos, cardinalidade e participação em todas as ligações</td><td>Item 07 exigido</td></tr><tr><td>08 Catálogo</td><td>C7 passa a ler SESSAO pelo id da sessão no token; C6 lê REPOSITORIO; paginação a partir de 0</td><td>Ajuste ao implementado (ver 13c)</td></tr><tr><td>09 Specs</td><td>Entradas com limites revisados (senha 12–72, nome do projeto 3–120, título 5–200), ordenação de C1 por relevância</td><td>Ajuste ao implementado e ao banco escolhido</td></tr><tr><td>10 Carga</td><td>PRs lidos no endpoint /issues; trava por arrendamento; limite de requisições tratado como falha registrada</td><td>Ajuste ao implementado (ver 13c)</td></tr></tbody></table>
+<h1 class="page-break">Etapa 4 · Projeto lógico e protótipo</h1>
+<h2>11 (a) A escolha do banco</h2>
+<p><strong>Tipo:</strong> relacional (OLTP). <strong>SGBD:</strong> PostgreSQL 16. <strong>Execução:</strong> Docker
+(<code>postgres:16-alpine</code>, via <code>docker compose</code>) no desenvolvimento e na avaliação; serviço gerenciado (Neon, PostgreSQL)
+na implantação. O esquema é criado e evoluído por migrações versionadas (Flyway, V1 a V4).</p>
+<h2>11 (b) A justificativa, pelas funções da Etapa 3</h2>
+<table class=""><thead><tr><th>Necessidade</th><th>Funções</th><th>Por que o relacional atende</th></tr></thead><tbody><tr><td>Formato dos dados</td><td>todas</td><td>Os dados são estruturados e relacionados (usuário → projeto → repositório → evento; decisão ↔ evento) com cardinalidades fixas: é o caso típico de tabelas com chaves estrangeiras.</td></tr><tr><td>Integridade entre entidades</td><td>A5, A7, A8 (R3–R6)</td><td>FKs e o trigger de vínculo garantem que nada fique órfão e que decisão e evento sejam do mesmo projeto, mesmo fora da API.</td></tr><tr><td>Transações</td><td>A6, A7, A8, A9</td><td>ACID: decisão + vínculos + histórico atômicos (A7), lote atômico (A6), <code>SELECT ... FOR UPDATE</code> (A9).</td></tr><tr><td>Consulta mais frequente</td><td>C1 (alta)</td><td>Busca textual nativa em português (<code>tsvector</code>, radicais, ranking, destaque) com índice GIN, sem um motor de busca separado.</td></tr><tr><td>Carga idempotente</td><td>A6</td><td><code>INSERT ... ON CONFLICT DO UPDATE</code> sobre o UNIQUE do trio.</td></tr><tr><td>Volume</td><td>todas</td><td>Milhares a centenas de milhares de eventos por equipe: confortável para um único PostgreSQL com os índices certos.</td></tr></tbody></table>
+<h2>11 (c) O preço da escolha</h2>
+<ul>
+<li><strong>Frente a um banco de grafos (Neo4j):</strong> perguntas de caminho (“tudo o que está a dois saltos desta issue”) seriam mais naturais
+num grafo. <em>Contorno:</em> a tabela associativa indexada nas duas pontas (PK e <code>ix_decision_event_links_event</code>) e consultas
+com JOIN resolvem os caminhos curtos que o produto usa (C2, C5).</li>
+<li><strong>Frente a um banco de documentos (MongoDB):</strong> perde-se a flexibilidade de esquema para guardar o JSON do GitHub como veio.
+<em>Contorno:</em> só os campos usados são normalizados (item 10a), e informação variável vai para <code>details JSONB</code> no histórico.</li>
+<li><strong>Frente a um motor de busca (Elasticsearch):</strong> a busca do PostgreSQL é menos sofisticada (sem sinônimos nem tolerância a erro de
+digitação). <em>Contorno:</em> dicionário português com radicais e pesos por campo, suficiente para o volume de uma equipe.</li>
+</ul>
+<h2>12 (a) O esquema lógico</h2>
+<p><span class="small">Notação: <u>PK</u>, FK → tabela, UK = chave candidata (índice único).</span></p>
+<pre class="code">users            (id PK, email UK, name, password_hash, active, created_at)
+refresh_sessions (id PK, user_id FK→users, token_hash UK, created_at, expires_at, revoked_at)
+projects         (id PK, owner_id FK→users, name, description, created_at)          UK (owner_id, lower(name))
+repositories     (id PK, project_id FK→projects, owner, name, url, last_synced_at,
+                  sync_started_at, created_at)                                       UK (project_id, lower(owner), lower(name))
+project_events   (id PK, repository_id FK→repositories, type, external_id, title, description, author,
+                  url, state, occurred_at, source_updated_at, created_at)            UK (repository_id, type, external_id)
+technical_decisions (id PK, project_id FK→projects, title, context, description, status, author,
+                  decision_date, created_at, updated_at, search_vector*)
+decision_event_links (decision_id PK,FK→technical_decisions, event_id PK,FK→project_events, created_at)
+project_history  (id PK, project_id FK→projects, action, description, details, created_at)
+* coluna gerada pelo banco</pre>
+<h3>Mapeamento do ERD para o esquema</h3>
+<table class=""><thead><tr><th>Elemento do ERD</th><th>Tipo</th><th>Mapeamento</th></tr></thead><tbody><tr><td>Usuário, Projeto, Repositório, Evento, Decisão, Histórico, Sessão</td><td>entidades fortes</td><td>uma tabela cada, com a chave como PK (UUID)</td></tr><tr><td>POSSUI (Usuário 1:N Projeto)</td><td>1:N, total no N</td><td>FK <code>projects.owner_id</code> NOT NULL</td></tr><tr><td>CONTEM (Projeto 1:N Repositório)</td><td>1:N, total no N</td><td>FK <code>repositories.project_id</code> NOT NULL, ON DELETE CASCADE</td></tr><tr><td>GERA (Repositório 1:N Evento)</td><td>1:N, total no N</td><td>FK <code>project_events.repository_id</code> NOT NULL, ON DELETE CASCADE</td></tr><tr><td>REGISTRA (Projeto 1:N Decisão)</td><td>1:N, total no N</td><td>FK <code>technical_decisions.project_id</code> NOT NULL, ON DELETE CASCADE</td></tr><tr><td>VINCULA (Decisão N:M Evento) + data_vinculo</td><td>N:M com atributo</td><td>tabela <code>decision_event_links</code> com PK composta (as duas FKs) e <code>created_at</code></td></tr><tr><td>ACONTECE (Projeto 1:N Histórico)</td><td>1:N, total no N</td><td>FK <code>project_history.project_id</code> NOT NULL, ON DELETE CASCADE</td></tr><tr><td>ABRE (Usuário 1:N Sessão)</td><td>1:N, total no N</td><td>FK <code>refresh_sessions.user_id</code> NOT NULL</td></tr><tr><td>revogada (derivado)</td><td>atributo derivado</td><td>não armazenado: <code>revoked_at IS NOT NULL</code></td></tr><tr><td>Atributos multivalorados / entidades fracas</td><td>—</td><td>não há no modelo (decisões de modelagem 1 e 3)</td></tr></tbody></table>
+<h3>Demonstração da 3FN</h3><p>1FN: todos os atributos são atômicos (sem listas nem grupos repetidos; o JSONB de <code>details</code> é tratado como um valor único e opaco, nunca consultado por partes). 2FN e 3FN, tabela a tabela, pelas dependências funcionais (DF):</p>
+<table class=""><thead><tr><th>Tabela</th><th>Dependências funcionais</th><th>Por que está em 3FN</th></tr></thead><tbody><tr><td>users</td><td>id → email, name, password_hash, active, created_at; email → id</td><td>chave simples (sem DF parcial); nenhum atributo não chave determina outro</td></tr><tr><td>refresh_sessions</td><td>id → user_id, token_hash, created_at, expires_at, revoked_at; token_hash → id</td><td>idem; <em>revogada</em> não é guardada (seria derivada de revoked_at)</td></tr><tr><td>projects</td><td>id → owner_id, name, description, created_at; (owner_id, name) → id</td><td>idem</td></tr><tr><td>repositories</td><td>id → project_id, owner, name, url, last_synced_at, sync_started_at, created_at; (project_id, owner, name) → id</td><td>a url é o <code>html_url</code> devolvido pelo GitHub (canônico, pode diferir após renomeações e redirecionamentos), então não é determinada por (owner, name); sem DF transitiva</td></tr><tr><td>project_events</td><td>id → repository_id, type, external_id, title, …; (repository_id, type, external_id) → id</td><td><strong>a V4 removeu <code>project_id</code></strong>: id → repository_id → project_id era DF transitiva</td></tr><tr><td>technical_decisions</td><td>id → project_id, title, context, description, status, author, decision_date, created_at, updated_at</td><td>exceção consciente: <code>search_vector</code> depende de (title, context, description). É coluna GERADA pelo próprio SGBD (não pode ficar inconsistente), mantida para o índice GIN de C1</td></tr><tr><td>decision_event_links</td><td>(decision_id, event_id) → created_at</td><td>o único atributo não chave depende da chave inteira</td></tr><tr><td>project_history</td><td>id → project_id, action, description, details, created_at</td><td>chave simples; nenhum atributo não chave determina outro</td></tr></tbody></table>
+<p>Outra correção feita pela V4: <code>projects.github_repo</code> (repositório como texto no projeto, impedindo vários repositórios e misturando duas entidades) virou a tabela <code>repositories</code>.</p>
+<h3>DDL completo</h3><p class='small'>Estado final do banco após as migrações V1–V4 (arquivo <code>docs/entrega3/ddl.sql</code>).</p>
+<pre class="code">-- =============================================================================
+-- SENTINEL — DDL consolidado do esquema lógico (Entrega 3, IMD0401)
+--
+-- Este arquivo mostra o ESTADO FINAL do banco depois das migrações Flyway
+-- V1 a V4, num script único e legível, para o relatório e para o .zip.
+-- A fonte de verdade continua sendo services/core/quarkus/src/main/resources/db/migration/
+-- (é o que a aplicação executa). Num banco vazio, este script cria o mesmo esquema.
+--
+-- SGBD: PostgreSQL 16 (Docker local: postgres:16-alpine; gerenciado: Neon).
+-- =============================================================================
+
+-- -----------------------------------------------------------------------------
+-- E1 USUÁRIO (R1)
+-- -----------------------------------------------------------------------------
+CREATE TABLE users (
+    id            UUID PRIMARY KEY,
+    email         VARCHAR(320) NOT NULL,
+    name          VARCHAR(100) NOT NULL,
+    password_hash VARCHAR(100) NOT NULL,          -- bcrypt; a senha nunca é guardada
+    active        BOOLEAN      NOT NULL DEFAULT TRUE,
+    created_at    TIMESTAMP WITH TIME ZONE NOT NULL,
+    CONSTRAINT ck_users_name CHECK (char_length(btrim(name)) BETWEEN 2 AND 100)
+);
+CREATE UNIQUE INDEX ux_users_email ON users (email);   -- A1: email não repete
+
+-- -----------------------------------------------------------------------------
+-- E8 SESSÃO (R8) — 1:N com Usuário, participação total da Sessão
+-- revogada (Entrega 2) = revoked_at IS NOT NULL (atributo derivado)
+-- -----------------------------------------------------------------------------
+CREATE TABLE refresh_sessions (
+    id         UUID PRIMARY KEY,
+    user_id    UUID        NOT NULL REFERENCES users (id),
+    token_hash VARCHAR(64) NOT NULL UNIQUE,         -- SHA-256 do token; C7/A3 buscam por ele
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    revoked_at TIMESTAMP WITH TIME ZONE,
+    CONSTRAINT ck_sessions_expiry CHECK (expires_at &gt; created_at)
+);
+CREATE INDEX ix_refresh_sessions_user_id ON refresh_sessions (user_id);
+
+-- -----------------------------------------------------------------------------
+-- E2 PROJETO (R1, R2) — 1:N com Usuário, participação total do Projeto
+-- -----------------------------------------------------------------------------
+CREATE TABLE projects (
+    id          UUID PRIMARY KEY,
+    owner_id    UUID         NOT NULL REFERENCES users (id),
+    name        VARCHAR(120) NOT NULL,
+    description VARCHAR(1000),
+    created_at  TIMESTAMP WITH TIME ZONE NOT NULL,
+    CONSTRAINT ck_projects_name CHECK (char_length(btrim(name)) BETWEEN 3 AND 120)
+);
+CREATE INDEX ix_projects_owner_id ON projects (owner_id);                       -- C6
+CREATE UNIQUE INDEX ux_projects_owner_name ON projects (owner_id, lower(name));   -- A4
+
+-- -----------------------------------------------------------------------------
+-- E3 REPOSITÓRIO (R3) — 1:N com Projeto, participação total do Repositório
+-- -----------------------------------------------------------------------------
+CREATE TABLE repositories (
+    id              UUID PRIMARY KEY,
+    project_id      UUID         NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
+    owner           VARCHAR(39)  NOT NULL,
+    name            VARCHAR(100) NOT NULL,
+    url             VARCHAR(500) NOT NULL,
+    last_synced_at  TIMESTAMP WITH TIME ZONE,      -- ultima_sincronizacao
+    sync_started_at TIMESTAMP WITH TIME ZONE,      -- trava da sincronização (A6)
+    created_at      TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+    CONSTRAINT ck_repositories_owner CHECK (owner ~ &#x27;^[A-Za-z0-9-]+$&#x27;),
+    CONSTRAINT ck_repositories_name  CHECK (name ~ &#x27;^[A-Za-z0-9_.-]+$&#x27;)
+);
+-- A5: o mesmo repositório não se repete no projeto; também serve às buscas por projeto (C4, C6).
+CREATE UNIQUE INDEX ux_repositories_project_repo ON repositories (project_id, lower(owner), lower(name));
+
+-- -----------------------------------------------------------------------------
+-- E4 EVENTO TÉCNICO (R4) — 1:N com Repositório, participação total do Evento
+-- -----------------------------------------------------------------------------
+CREATE TABLE project_events (
+    id                UUID PRIMARY KEY,
+    repository_id     UUID         NOT NULL REFERENCES repositories (id) ON DELETE CASCADE,
+    type              VARCHAR(30)  NOT NULL,
+    external_id       VARCHAR(100) NOT NULL,       -- número da issue/PR ou SHA do commit
+    title             VARCHAR(500) NOT NULL,
+    description       TEXT,
+    author            VARCHAR(120),
+    url               VARCHAR(500),
+    state             VARCHAR(30),
+    occurred_at       TIMESTAMP WITH TIME ZONE NOT NULL,   -- data_evento
+    source_updated_at TIMESTAMP WITH TIME ZONE NOT NULL,   -- última atualização no GitHub
+    created_at        TIMESTAMP WITH TIME ZONE NOT NULL,
+    CONSTRAINT ux_project_events_source UNIQUE (repository_id, type, external_id),   -- R4, upsert
+    CONSTRAINT ck_events_type CHECK (type IN (&#x27;ISSUE&#x27;, &#x27;PULL_REQUEST&#x27;, &#x27;COMMIT&#x27;)),
+    CONSTRAINT ck_events_state CHECK (state IN (&#x27;ABERTO&#x27;, &#x27;FECHADO&#x27;, &#x27;MESCLADO&#x27;)),
+    CONSTRAINT ck_events_state_by_type CHECK ((type = &#x27;COMMIT&#x27;) = (state IS NULL)),
+    CONSTRAINT ck_events_merged_only_pr CHECK (state &lt;&gt; &#x27;MESCLADO&#x27; OR type = &#x27;PULL_REQUEST&#x27;)
+);
+CREATE INDEX ix_events_repository_type_occurred ON project_events (repository_id, type, occurred_at DESC);  -- C4
+CREATE INDEX ix_events_merged_prs ON project_events (repository_id, occurred_at DESC)
+    WHERE type = &#x27;PULL_REQUEST&#x27; AND state = &#x27;MESCLADO&#x27;;                                                    -- C5
+
+-- -----------------------------------------------------------------------------
+-- E5 DECISÃO TÉCNICA (R5) — 1:N com Projeto, participação total da Decisão
+-- description = justificativa (Entrega 2)
+-- -----------------------------------------------------------------------------
+CREATE TABLE technical_decisions (
+    id            UUID PRIMARY KEY,
+    project_id    UUID         NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
+    title         VARCHAR(200) NOT NULL,
+    context       TEXT,
+    description   TEXT         NOT NULL,
+    status        VARCHAR(30)  NOT NULL,
+    author        VARCHAR(120) NOT NULL,
+    decision_date DATE         NOT NULL,
+    created_at    TIMESTAMP WITH TIME ZONE NOT NULL,
+    updated_at    TIMESTAMP WITH TIME ZONE NOT NULL,
+    search_vector tsvector GENERATED ALWAYS AS (
+        setweight(to_tsvector(&#x27;portuguese&#x27;, coalesce(title, &#x27;&#x27;)), &#x27;A&#x27;) ||
+        setweight(to_tsvector(&#x27;portuguese&#x27;, coalesce(context, &#x27;&#x27;)), &#x27;B&#x27;) ||
+        setweight(to_tsvector(&#x27;portuguese&#x27;, coalesce(description, &#x27;&#x27;)), &#x27;B&#x27;)
+    ) STORED,
+    CONSTRAINT ck_decisions_title CHECK (char_length(btrim(title)) BETWEEN 5 AND 200),
+    CONSTRAINT ck_decisions_rationale CHECK (char_length(btrim(description)) BETWEEN 10 AND 5000),
+    CONSTRAINT ck_decisions_context CHECK (context IS NULL OR char_length(context) &lt;= 5000),
+    CONSTRAINT ck_decisions_status CHECK (status IN (&#x27;PROPOSED&#x27;, &#x27;ACCEPTED&#x27;, &#x27;DEPRECATED&#x27;, &#x27;REJECTED&#x27;))
+);
+CREATE INDEX ix_decisions_status ON technical_decisions (status);
+CREATE INDEX ix_decisions_project_date ON technical_decisions (project_id, decision_date DESC);  -- C1, C6
+CREATE INDEX ix_decisions_search ON technical_decisions USING GIN (search_vector);              -- C1
+
+-- -----------------------------------------------------------------------------
+-- E6 RELACIONAMENTO (R6) — entidade associativa do N:M Decisão–Evento
+-- -----------------------------------------------------------------------------
+CREATE TABLE decision_event_links (
+    decision_id UUID NOT NULL REFERENCES technical_decisions (id) ON DELETE CASCADE,
+    event_id    UUID NOT NULL REFERENCES project_events (id) ON DELETE CASCADE,
+    created_at  TIMESTAMP WITH TIME ZONE NOT NULL,     -- data_vinculo
+    CONSTRAINT pk_decision_event_links PRIMARY KEY (decision_id, event_id)   -- A8: não repete
+);
+CREATE INDEX ix_decision_event_links_event ON decision_event_links (event_id);   -- C5 (NOT EXISTS)
+
+-- -----------------------------------------------------------------------------
+-- E7 HISTÓRICO (R7) — 1:N com Projeto, participação total do Histórico
+-- -----------------------------------------------------------------------------
+CREATE TABLE project_history (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    project_id  UUID        NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
+    action      VARCHAR(40) NOT NULL,
+    description TEXT        NOT NULL,
+    details     JSONB,                                   -- valores antigos, totais da carga
+    created_at  TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT clock_timestamp(),
+    CONSTRAINT ck_history_action CHECK (action IN (
+        &#x27;PROJETO_CRIADO&#x27;, &#x27;REPOSITORIO_VINCULADO&#x27;, &#x27;REPOSITORIO_SINCRONIZADO&#x27;, &#x27;FALHA_SINCRONIZACAO&#x27;,
+        &#x27;DECISAO_REGISTRADA&#x27;, &#x27;DECISAO_ALTERADA&#x27;, &#x27;EVENTO_VINCULADO&#x27;))
+);
+CREATE INDEX ix_history_project_created ON project_history (project_id, created_at DESC);   -- C3
+
+-- =============================================================================
+-- Regras no banco
+-- =============================================================================
+
+-- R7: histórico gravado na mesma transação da escrita principal.
+CREATE OR REPLACE FUNCTION fn_registrar_historico() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+    v_project_id UUID;
+    v_anterior   JSONB := &#x27;{}&#x27;::jsonb;
+    v_descricao  TEXT;
+BEGIN
+    IF TG_TABLE_NAME = &#x27;projects&#x27; THEN
+        INSERT INTO project_history (project_id, action, description)
+        VALUES (NEW.id, &#x27;PROJETO_CRIADO&#x27;, format(&#x27;Projeto &quot;%s&quot; criado&#x27;, NEW.name));
+    ELSIF TG_TABLE_NAME = &#x27;repositories&#x27; THEN
+        INSERT INTO project_history (project_id, action, description, details)
+        VALUES (NEW.project_id, &#x27;REPOSITORIO_VINCULADO&#x27;,
+                format(&#x27;Repositório %s/%s vinculado&#x27;, NEW.owner, NEW.name),
+                jsonb_build_object(&#x27;repositoryId&#x27;, NEW.id));
+    ELSIF TG_TABLE_NAME = &#x27;technical_decisions&#x27; AND TG_OP = &#x27;INSERT&#x27; THEN
+        INSERT INTO project_history (project_id, action, description, details)
+        VALUES (NEW.project_id, &#x27;DECISAO_REGISTRADA&#x27;, format(&#x27;Decisão &quot;%s&quot; registrada&#x27;, NEW.title),
+                jsonb_build_object(&#x27;decisionId&#x27;, NEW.id));
+    ELSIF TG_TABLE_NAME = &#x27;technical_decisions&#x27; AND TG_OP = &#x27;UPDATE&#x27; THEN
+        IF NEW.title IS DISTINCT FROM OLD.title THEN
+            v_anterior := v_anterior || jsonb_build_object(&#x27;title&#x27;, OLD.title);
+        END IF;
+        IF NEW.context IS DISTINCT FROM OLD.context THEN
+            v_anterior := v_anterior || jsonb_build_object(&#x27;context&#x27;, OLD.context);
+        END IF;
+        IF NEW.description IS DISTINCT FROM OLD.description THEN
+            v_anterior := v_anterior || jsonb_build_object(&#x27;description&#x27;, OLD.description);
+        END IF;
+        IF v_anterior &lt;&gt; &#x27;{}&#x27;::jsonb THEN
+            INSERT INTO project_history (project_id, action, description, details)
+            VALUES (NEW.project_id, &#x27;DECISAO_ALTERADA&#x27;, format(&#x27;Decisão &quot;%s&quot; alterada&#x27;, NEW.title),
+                    jsonb_build_object(&#x27;decisionId&#x27;, NEW.id, &#x27;anterior&#x27;, v_anterior));
+        END IF;
+    ELSIF TG_TABLE_NAME = &#x27;decision_event_links&#x27; THEN
+        SELECT d.project_id, format(&#x27;%s %s vinculado à decisão &quot;%s&quot;&#x27;, e.type, e.external_id, d.title)
+          INTO v_project_id, v_descricao
+          FROM technical_decisions d, project_events e
+         WHERE d.id = NEW.decision_id AND e.id = NEW.event_id;
+        INSERT INTO project_history (project_id, action, description, details)
+        VALUES (v_project_id, &#x27;EVENTO_VINCULADO&#x27;, v_descricao,
+                jsonb_build_object(&#x27;decisionId&#x27;, NEW.decision_id, &#x27;eventId&#x27;, NEW.event_id));
+    END IF;
+    RETURN NULL;
+END
+$$;
+
+CREATE TRIGGER trg_historico_projetos AFTER INSERT ON projects
+    FOR EACH ROW EXECUTE FUNCTION fn_registrar_historico();
+CREATE TRIGGER trg_historico_repositorios AFTER INSERT ON repositories
+    FOR EACH ROW EXECUTE FUNCTION fn_registrar_historico();
+CREATE TRIGGER trg_historico_decisoes_insert AFTER INSERT ON technical_decisions
+    FOR EACH ROW EXECUTE FUNCTION fn_registrar_historico();
+CREATE TRIGGER trg_historico_decisoes_update AFTER UPDATE OF title, context, description ON technical_decisions
+    FOR EACH ROW EXECUTE FUNCTION fn_registrar_historico();
+CREATE TRIGGER trg_historico_vinculos AFTER INSERT ON decision_event_links
+    FOR EACH ROW EXECUTE FUNCTION fn_registrar_historico();
+
+-- R6: decisão e evento do mesmo projeto (SQLSTATE próprio SN001 → HTTP 422).
+CREATE OR REPLACE FUNCTION fn_validar_vinculo_mesmo_projeto() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+    v_projeto_decisao UUID;
+    v_projeto_evento  UUID;
+BEGIN
+    SELECT d.project_id INTO v_projeto_decisao FROM technical_decisions d WHERE d.id = NEW.decision_id;
+    SELECT r.project_id INTO v_projeto_evento
+      FROM project_events e JOIN repositories r ON r.id = e.repository_id
+     WHERE e.id = NEW.event_id;
+    IF v_projeto_decisao IS NULL OR v_projeto_evento IS NULL OR v_projeto_decisao &lt;&gt; v_projeto_evento THEN
+        RAISE EXCEPTION &#x27;O evento % não pertence ao projeto da decisão %&#x27;, NEW.event_id, NEW.decision_id
+            USING ERRCODE = &#x27;SN001&#x27;;
+    END IF;
+    RETURN NEW;
+END
+$$;
+
+CREATE TRIGGER trg_vinculo_mesmo_projeto BEFORE INSERT OR UPDATE ON decision_event_links
+    FOR EACH ROW EXECUTE FUNCTION fn_validar_vinculo_mesmo_projeto();
+
+-- C1 buscar_decisoes
+CREATE OR REPLACE FUNCTION buscar_decisoes(
+    p_projeto UUID, p_termo TEXT, p_inicio DATE, p_fim DATE, p_tipo_evento TEXT, p_limite INTEGER, p_offset INTEGER)
+RETURNS TABLE (decisao_id UUID, titulo TEXT, trecho TEXT, data_decisao DATE,
+               eventos_ligados BIGINT, relevancia REAL, total BIGINT)
+LANGUAGE sql STABLE AS $$
+    WITH consulta AS (SELECT websearch_to_tsquery(&#x27;portuguese&#x27;, p_termo) AS q)
+    SELECT d.id, d.title::text,
+           ts_headline(&#x27;portuguese&#x27;, d.description, c.q,
+                       &#x27;StartSel=&lt;mark&gt;, StopSel=&lt;/mark&gt;, MaxWords=35, MinWords=12, MaxFragments=1&#x27;),
+           d.decision_date,
+           (SELECT count(*) FROM decision_event_links l WHERE l.decision_id = d.id),
+           ts_rank(d.search_vector, c.q),
+           count(*) OVER ()
+      FROM technical_decisions d CROSS JOIN consulta c
+     WHERE d.project_id = p_projeto
+       AND d.search_vector @@ c.q
+       AND (p_inicio IS NULL OR d.decision_date &gt;= p_inicio)
+       AND (p_fim IS NULL OR d.decision_date &lt;= p_fim)
+       AND (p_tipo_evento IS NULL OR EXISTS (
+               SELECT 1 FROM decision_event_links l JOIN project_events e ON e.id = l.event_id
+                WHERE l.decision_id = d.id AND e.type = p_tipo_evento))
+     ORDER BY ts_rank(d.search_vector, c.q) DESC, d.decision_date DESC, d.id
+     LIMIT p_limite OFFSET p_offset
+$$;
+
+-- C5 eventos_sem_decisao
+CREATE OR REPLACE FUNCTION eventos_sem_decisao(p_projeto UUID, p_dias INTEGER)
+RETURNS TABLE (evento_id UUID, repositorio TEXT, numero TEXT, titulo TEXT, autor TEXT,
+               data_evento TIMESTAMP WITH TIME ZONE, url TEXT)
+LANGUAGE sql STABLE AS $$
+    SELECT e.id, r.owner || &#x27;/&#x27; || r.name, e.external_id::text, e.title::text, e.author::text, e.occurred_at, e.url::text
+      FROM repositories r JOIN project_events e ON e.repository_id = r.id
+     WHERE r.project_id = p_projeto
+       AND e.type = &#x27;PULL_REQUEST&#x27; AND e.state = &#x27;MESCLADO&#x27;
+       AND e.occurred_at &gt;= now() - make_interval(days =&gt; p_dias)
+       AND NOT EXISTS (SELECT 1 FROM decision_event_links l WHERE l.event_id = e.id)
+     ORDER BY e.occurred_at DESC
+$$;</pre>
+<h2>12 (c) Desempenho: índices</h2>
+<table class=""><thead><tr><th>Índice</th><th>Estrutura</th><th>Função atendida e justificativa</th></tr></thead><tbody><tr><td>ix_decisions_search</td><td>GIN (search_vector)</td><td>C1: o operador <code>@@</code> usa o índice invertido em vez de varrer todas as decisões</td></tr><tr><td>ix_decisions_project_date</td><td>B-tree (project_id, decision_date DESC)</td><td>C1 (filtro por projeto e ordem por data no empate), C6 (contagem por projeto)</td></tr><tr><td>pk_decision_event_links</td><td>B-tree (decision_id, event_id)</td><td>C2 (eventos de uma decisão), A8 (unicidade do vínculo)</td></tr><tr><td>ix_decision_event_links_event</td><td>B-tree (event_id)</td><td>C5 (<code>NOT EXISTS</code> por evento) e busca reversa evento → decisões</td></tr><tr><td>ix_history_project_created</td><td>B-tree (project_id, created_at DESC)</td><td>C3: lê a linha do tempo já na ordem, sem ordenar</td></tr><tr><td>ix_events_repository_type_occurred</td><td>B-tree (repository_id, type, occurred_at DESC)</td><td>C4: filtro por repositório e tipo, do mais recente</td></tr><tr><td>ix_events_merged_prs</td><td>B-tree <strong>parcial</strong> WHERE type='PULL_REQUEST' AND state='MESCLADO'</td><td>C5: só os PRs mesclados entram no índice, que fica pequeno</td></tr><tr><td>ux_repositories_project_repo</td><td>B-tree único (project_id, lower(owner), lower(name))</td><td>A5 (não repetir) e, pelo prefixo project_id, C4 e C6</td></tr><tr><td>ux_projects_owner_name</td><td>B-tree único (owner_id, lower(name))</td><td>A4 (nome único por dono, sem diferenciar maiúsculas)</td></tr><tr><td>ux_project_events_source</td><td>B-tree único (repository_id, type, external_id)</td><td>A6: alvo do <code>ON CONFLICT</code> do upsert</td></tr><tr><td>PK e UK de refresh_sessions</td><td>B-tree (id), (token_hash)</td><td>C7 (por id, em toda requisição), A2/A3 (por token_hash)</td></tr></tbody></table>
+<h2 class="page-break">13 O protótipo da aplicação</h2>
+<h3>(a) Código e LEIAME</h3>
+<p>O <code>.zip</code> traz o código (API Java/Quarkus, coletor Go, interface web em <code>/app/</code>), o DDL (migrações e
+<code>docs/entrega3/ddl.sql</code>), o script de carga (<code>scripts/carga.sh</code>), o de demonstração (<code>scripts/demo-funcoes.sh</code>)
+e o <code>LEIAME.md</code>. Numa máquina só com Docker: <code>docker compose up --build -d</code> → <code>./scripts/carga.sh</code> →
+<code>http://localhost:8080/app/</code>.</p>
+<h3>Telas</h3>
+<div class="screens">
+<div>Print: tela Busca (C1) com resultados e termos destacados</div>
+<div>Print: tela Decisão (C2) com issue, PR e commits ligados</div>
+<div>Print: tela Nova decisão (A7) com o seletor de eventos</div>
+<div>Print: Linha do tempo (C3) e Pendências (C5)</div>
+</div>
+<div class="todo"><strong>A PREENCHER / REVISAR:</strong> Troque os quatro quadros acima pelos prints da interface (<code>http://localhost:8080/app/</code>) depois de rodar <code>scripts/carga.sh</code>.</div>
+<h3>(b) As funções principais: comando real, execução e explicação</h3>
+<h3>C1 ★ buscar_decisoes</h3>
+<p><strong>Comando enviado ao banco:</strong></p>
+<pre class="code">SELECT titulo, trecho, data_decisao, eventos_ligados, round(relevancia::numeric, 3) AS relevancia, total
+  FROM buscar_decisoes(&#x27;&lt;id_projeto&gt;&#x27;, &#x27;banco&#x27;, NULL, NULL, NULL, 10, 0);
+
+-- dentro da função:
+WITH consulta AS (SELECT websearch_to_tsquery(&#x27;portuguese&#x27;, p_termo) AS q)
+SELECT d.id, d.title, ts_headline(&#x27;portuguese&#x27;, d.description, c.q, &#x27;StartSel=&lt;mark&gt;, StopSel=&lt;/mark&gt;, ...&#x27;),
+       d.decision_date, (SELECT count(*) FROM decision_event_links l WHERE l.decision_id = d.id),
+       ts_rank(d.search_vector, c.q), count(*) OVER ()
+  FROM technical_decisions d CROSS JOIN consulta c
+ WHERE d.project_id = p_projeto AND d.search_vector @@ c.q ...
+ ORDER BY ts_rank(d.search_vector, c.q) DESC, d.decision_date DESC
+ LIMIT p_limite OFFSET p_offset;</pre>
+<p><strong>Exemplo de execução (resultado):</strong></p>
+<div class="todo"><strong>A PREENCHER / REVISAR:</strong> Cole aqui a saída correspondente de <code>./scripts/demo-funcoes.sh banco</code> (rodado sobre os dados carregados).</div>
+<p><strong>O que faz:</strong> transforma a palavra-chave numa consulta textual em português (radicais: “bancos” encontra “banco”), filtra as decisões do projeto pelo índice GIN, ordena por relevância (o título pesa mais que contexto e justificativa) e devolve o trecho da justificativa com os termos marcados, a quantidade de eventos ligados e o total para a paginação. O plano de execução (<code>EXPLAIN</code>, também no script) mostra o uso de <code>ix_decisions_search</code>.</p>
+<h3>C2 ★ ver_contexto_decisao</h3>
+<p><strong>Comando enviado ao banco:</strong></p>
+<pre class="code">SELECT e.type, e.external_id, e.title, r.owner || &#x27;/&#x27; || r.name AS repositorio, e.url, l.created_at AS vinculado_em
+  FROM decision_event_links l
+  JOIN project_events e ON e.id = l.event_id
+  JOIN repositories   r ON r.id = e.repository_id
+ WHERE l.decision_id = &#x27;&lt;id_decisao&gt;&#x27;
+ ORDER BY e.occurred_at, e.id;</pre>
+<p><strong>Exemplo de execução (resultado):</strong></p>
+<div class="todo"><strong>A PREENCHER / REVISAR:</strong> Cole aqui a saída correspondente de <code>./scripts/demo-funcoes.sh banco</code> (rodado sobre os dados carregados).</div>
+<p><strong>O que faz:</strong> parte da chave primária do vínculo (decision_id na frente) e junta evento e repositório, devolvendo a issue, o PR e os commits da decisão com o link de cada um no GitHub. A API agrupa por tipo.</p>
+<h3>A7 ★ registrar_decisao (transação)</h3>
+<p><strong>Comando enviado ao banco:</strong></p>
+<pre class="code">BEGIN;
+INSERT INTO technical_decisions (id, project_id, title, context, description, status, author, decision_date, created_at, updated_at)
+VALUES (&#x27;&lt;novo_id&gt;&#x27;, &#x27;&lt;id_projeto&gt;&#x27;, &#x27;Adotar PostgreSQL como banco de dados&#x27;, &#x27;...&#x27;, &#x27;...&#x27;, &#x27;ACCEPTED&#x27;, &#x27;Equipe SENTINEL&#x27;,
+        DATE &#x27;2026-11-28&#x27;, now(), now());
+-- trigger trg_historico_decisoes_insert → INSERT INTO project_history (... &#x27;DECISAO_REGISTRADA&#x27; ...)
+INSERT INTO decision_event_links (decision_id, event_id, created_at) VALUES (&#x27;&lt;novo_id&gt;&#x27;, &#x27;&lt;id_evento&gt;&#x27;, now())
+    ON CONFLICT (decision_id, event_id) DO NOTHING;
+-- trigger trg_vinculo_mesmo_projeto (BEFORE) confere o projeto; trg_historico_vinculos grava EVENTO_VINCULADO
+COMMIT;   -- se um vínculo for recusado (SQLSTATE SN001), ROLLBACK: nada fica gravado</pre>
+<p><strong>Exemplo de execução (resultado):</strong></p>
+<div class="todo"><strong>A PREENCHER / REVISAR:</strong> Cole aqui a saída correspondente de <code>./scripts/demo-funcoes.sh banco</code> (rodado sobre os dados carregados).</div>
+<p><strong>O que faz:</strong> grava a decisão e os vínculos na mesma transação. Os triggers gravam o histórico dentro dela e recusam eventos de outro projeto. Na execução, mostre a linha do tempo (C3) com DECISAO_REGISTRADA seguida de EVENTO_VINCULADO, e a tentativa de vínculo inválido recusada com SN001 (última seção do script).</p>
+<h3>A6 sincronizar_repositorio (carga)</h3>
+<p><strong>Comando enviado ao banco:</strong></p>
+<pre class="code">-- 1. trava (atômica): só uma sincronização por repositório e não antes de 10 minutos
+UPDATE repositories SET sync_started_at = now()
+ WHERE id = &#x27;&lt;id_repositorio&gt;&#x27;
+   AND (sync_started_at IS NULL OR sync_started_at &lt; now() - 15 * interval &#x27;1 minute&#x27;)
+   AND (last_synced_at IS NULL OR last_synced_at &lt;= now() - 600 * interval &#x27;1 second&#x27;);
+-- 2. coletor Go busca no GitHub (fora de transação); 3. por lote de 100:
+INSERT INTO project_events (id, repository_id, type, external_id, title, description, author, url, state,
+                            occurred_at, source_updated_at, created_at)
+VALUES (...)
+ON CONFLICT (repository_id, type, external_id) DO UPDATE
+   SET title = EXCLUDED.title, state = EXCLUDED.state, source_updated_at = EXCLUDED.source_updated_at, ...
+RETURNING (xmax = 0) AS inserted;
+-- 4. fecha: SELECT ... FOR UPDATE; UPDATE repositories SET last_synced_at = ..., sync_started_at = NULL;
+--    INSERT INTO project_history (... &#x27;REPOSITORIO_SINCRONIZADO&#x27;, jsonb_build_object(&#x27;inseridos&#x27;, ..., ...));</pre>
+<p><strong>Exemplo de execução (resultado):</strong></p>
+<div class="todo"><strong>A PREENCHER / REVISAR:</strong> Cole aqui a saída correspondente de <code>./scripts/demo-funcoes.sh banco</code> (rodado sobre os dados carregados).</div>
+<p><strong>O que faz:</strong> carrega os dados públicos de forma idempotente: rodar duas vezes não duplica nada (<code>ON CONFLICT</code>), e <code>xmax = 0</code> diz se a linha foi inserida ou atualizada. A trava impede duas cargas simultâneas do mesmo repositório.</p>
+<h3>(c) Diferenças entre o especificado e o implementado</h3>
+<table class=""><thead><tr><th>Especificado (Etapas 2–3)</th><th>Implementado</th><th>Motivo</th></tr></thead><tbody><tr><td>Chaves inteiras</td><td>UUID</td><td>O sistema já existia com UUID (API pública e implantação). UUID é gerado sem ida ao banco e não expõe a quantidade de registros.</td></tr><tr><td>Sessão com booleano <em>revogada</em> e validade de 8 h</td><td><code>revoked_at</code> (revogada derivada); access token de 15 min + refresh de 30 dias, com o id da sessão no token</td><td>Guarda também <em>quando</em> foi revogada. A sessão longa com token curto reduz o risco de token vazado, e a checagem por sessão em toda requisição mantém R8.</td></tr><tr><td>PRs lidos em <code>/pulls</code> e descartados de <code>/issues</code></td><td>PRs lidos em <code>/issues</code> (o campo <code>pull_request.merged_at</code> diz se foi mesclado)</td><td>Metade das requisições à API, com a mesma informação.</td></tr><tr><td>Limite de requisições: esperar o <code>x-ratelimit-reset</code></td><td>Registrar a falha e tentar de novo na próxima rodada (503 na API)</td><td>Não segurar recursos esperando até uma hora; o histórico mostra a falha.</td></tr><tr><td><code>SELECT ... FOR UPDATE</code> durante toda a sincronização</td><td>Trava por arrendamento (<code>sync_started_at</code>) + <code>FOR UPDATE</code> só no fechamento</td><td>Não manter uma transação aberta durante a chamada de rede ao GitHub.</td></tr><tr><td>Uma transação por página de 100 itens da API</td><td>Uma transação por lote de 100 eventos gravados</td><td>A coleta é feita pelo serviço Go e entregue de uma vez; o lote de gravação mantém a mesma garantia.</td></tr><tr><td>Decisão com título, contexto, justificativa e data</td><td>Mais <em>status</em> e <em>autor</em></td><td>Vêm do MVP anterior (Sprint 1) e ajudam a filtrar e atribuir a decisão.</td></tr><tr><td>Histórico com descrição</td><td>Mais <code>details JSONB</code></td><td>Guardar os valores antigos (A9) e os totais da carga (A6) sem criar colunas para cada ação.</td></tr><tr><td>Nome do usuário obrigatório</td><td>Obrigatório no banco; opcional na API (padrão: parte do email)</td><td>Compatibilidade com clientes já existentes da API.</td></tr><tr><td>Busca por palavra-chave</td><td>Busca textual (FTS) em português com ranking</td><td>Encontra variações (singular/plural) e ordena pelo que é mais relevante.</td></tr><tr><td>Página a partir de 1</td><td>Página a partir de 0</td><td>Padrão já usado em toda a API.</td></tr></tbody></table>
+</body></html>

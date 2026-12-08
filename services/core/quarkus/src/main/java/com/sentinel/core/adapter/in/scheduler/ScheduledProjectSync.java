@@ -22,12 +22,12 @@ public class ScheduledProjectSync {
 
     @Scheduled(
             identity = "project-sync",
-            every = "${sentinel.sync.interval:5m}",
+            every = "${sentinel.sync.interval:6h}",
             delayed = "${sentinel.sync.initial-delay:30s}",
             concurrentExecution = Scheduled.ConcurrentExecution.SKIP)
     void syncAll() {
         SyncAllProjectsUseCase.Summary summary = syncAllProjectsUseCase.execute();
-        LOG.infof("Sincronização periódica: %d projeto(s), %d falha(s), %d evento(s) novo(s), %d atualizado(s)",
-                summary.projects(), summary.failed(), summary.created(), summary.updated());
+        LOG.infof("Sincronização periódica: %d repositório(s), %d falha(s), %d evento(s) novo(s), %d atualizado(s)",
+                summary.repositories(), summary.failed(), summary.created(), summary.updated());
     }
 }

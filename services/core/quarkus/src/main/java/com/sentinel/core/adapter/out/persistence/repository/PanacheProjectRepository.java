@@ -1,6 +1,7 @@
 package com.sentinel.core.adapter.out.persistence.repository;
 
 import com.sentinel.core.adapter.out.persistence.entity.ProjectJpaEntity;
+import com.sentinel.core.adapter.out.persistence.support.PersistenceErrors;
 import com.sentinel.core.auth.User;
 import com.sentinel.core.domain.common.PageResult;
 import com.sentinel.core.domain.project.Project;
@@ -9,6 +10,7 @@ import io.quarkus.hibernate.orm.panache.PanacheQuery;
 import io.quarkus.panache.common.Page;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import jakarta.persistence.PersistenceException;
 import jakarta.transaction.Transactional;
 import java.util.List;
 import java.util.Optional;
@@ -70,18 +72,15 @@ public class PanacheProjectRepository implements ProjectRepository {
             panacheRepo.persist(entity);
         } else {
             entity.name = project.getName();
-            entity.githubRepo = project.getGithubRepo();
-            panacheRepo.persist(entity);
+            entity.description = project.getDescription();
+        }
+        try {
+            // flush aqui para a violação do índice único (dono, nome) aparecer dentro do método.
+            panacheRepo.flush();
+        } catch (PersistenceException e) {
+            throw PersistenceErrors.translate(e, "Você já tem um projeto chamado \"" + project.getName() + "\"");
         }
         return entity.toDomain();
-    }
-
-    @Override
-    public List<Project> findAllWithGithubRepo() {
-        return panacheRepo.list("githubRepo is not null and githubRepo <> ''")
-                .stream()
-                .map(ProjectJpaEntity::toDomain)
-                .toList();
     }
 
     @Override

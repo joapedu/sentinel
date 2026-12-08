@@ -13,6 +13,10 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 
+/**
+ * Tabela {@code technical_decisions} (E5). A coluna gerada {@code search_vector} não é mapeada:
+ * o banco a mantém sozinho a partir de título, contexto e justificativa.
+ */
 @Entity
 @Table(name = "technical_decisions")
 public class TechnicalDecisionJpaEntity {
@@ -26,6 +30,10 @@ public class TechnicalDecisionJpaEntity {
     @Column(nullable = false, length = 200)
     public String title;
 
+    @Column(columnDefinition = "TEXT")
+    public String context;
+
+    /** Justificativa da decisão. */
     @Column(nullable = false, columnDefinition = "TEXT")
     public String description;
 
@@ -47,33 +55,12 @@ public class TechnicalDecisionJpaEntity {
     public TechnicalDecisionJpaEntity() {
     }
 
-    public TechnicalDecisionJpaEntity(
-            UUID id,
-            ProjectJpaEntity project,
-            String title,
-            String description,
-            String status,
-            String author,
-            LocalDate decisionDate,
-            Instant createdAt,
-            Instant updatedAt
-    ) {
-        this.id = id;
-        this.project = project;
-        this.title = title;
-        this.description = description;
-        this.status = status;
-        this.author = author;
-        this.decisionDate = decisionDate;
-        this.createdAt = createdAt;
-        this.updatedAt = updatedAt;
-    }
-
     public TechnicalDecision toDomain() {
         return new TechnicalDecision(
                 this.id,
                 this.project.id,
                 this.title,
+                this.context,
                 this.description,
                 DecisionStatus.valueOf(this.status),
                 this.author,
@@ -84,16 +71,21 @@ public class TechnicalDecisionJpaEntity {
     }
 
     public static TechnicalDecisionJpaEntity fromDomain(TechnicalDecision domain, ProjectJpaEntity project) {
-        return new TechnicalDecisionJpaEntity(
-                domain.getId(),
-                project,
-                domain.getTitle(),
-                domain.getDescription(),
-                domain.getStatus().name(),
-                domain.getAuthor(),
-                domain.getDecisionDate(),
-                domain.getCreatedAt(),
-                domain.getUpdatedAt()
-        );
+        TechnicalDecisionJpaEntity entity = new TechnicalDecisionJpaEntity();
+        entity.id = domain.getId();
+        entity.project = project;
+        entity.createdAt = domain.getCreatedAt();
+        entity.apply(domain);
+        return entity;
+    }
+
+    public void apply(TechnicalDecision domain) {
+        this.title = domain.getTitle();
+        this.context = domain.getContext();
+        this.description = domain.getDescription();
+        this.status = domain.getStatus().name();
+        this.author = domain.getAuthor();
+        this.decisionDate = domain.getDecisionDate();
+        this.updatedAt = domain.getUpdatedAt();
     }
 }

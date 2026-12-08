@@ -5,17 +5,14 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.startsWith;
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.sentinel.core.adapter.out.persistence.repository.PanacheProjectRepository;
 import com.sentinel.core.auth.User;
 import com.sentinel.core.domain.project.Project;
-import io.quarkus.elytron.security.common.BcryptUtil;
+import com.sentinel.core.support.TestData;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.http.ContentType;
-import io.smallrye.jwt.build.Jwt;
 import jakarta.inject.Inject;
-import jakarta.transaction.Transactional;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
@@ -31,27 +28,21 @@ import org.junit.jupiter.api.Test;
 class ProjectSyncResourceTest {
 
     @Inject
-    PanacheProjectRepository projectRepository;
+    TestData testData;
 
     private String jwt;
-    private UUID userId;
+    private User user;
 
     @BeforeEach
-    @Transactional
     void setUp() {
-        String email = "sync-" + UUID.randomUUID() + "@example.com";
-        User user = new User();
-        user.email = email;
-        user.passwordHash = BcryptUtil.bcryptHash("strong-pass-1234");
-        user.active = true;
-        user.persist();
-        userId = user.id;
-        jwt = Jwt.issuer("sentinel-core").audience("sentinel-api")
-                .subject(user.id.toString()).upn(email).sign();
+        user = testData.user("sync");
+        jwt = testData.token(user);
     }
 
     private Project project(String repo) {
-        return projectRepository.save(Project.create("Projeto " + repo, userId, repo));
+        Project project = testData.project(user, "Projeto " + repo);
+        testData.repository(project, repo);
+        return project;
     }
 
     private String syncPath(Project project) {
@@ -60,6 +51,7 @@ class ProjectSyncResourceTest {
 
     @Test
     void syncIsIdempotentAndIncremental() {
+        Instant testStart = Instant.now().minusSeconds(1);
         Project project = project(FakeCollectorGrpcService.REPO);
 
         given().auth().oauth2(jwt).when().post(syncPath(project))
@@ -70,10 +62,10 @@ class ProjectSyncResourceTest {
                 .then().statusCode(200)
                 .body("received", equalTo(3)).body("created", equalTo(0)).body("updated", equalTo(3));
 
-        // A segunda coleta pede só o que mudou desde o último evento conhecido.
+        // A segunda coleta pede só o que mudou desde o fim da primeira (repositories.last_synced_at).
         Instant since = Instant.ofEpochSecond(
                 FakeCollectorGrpcService.LAST_REQUESTS.get(FakeCollectorGrpcService.REPO).getSince().getSeconds());
-        assertEquals(Instant.parse("2026-11-04T10:00:00Z"), since);
+        assertTrue(!since.isBefore(testStart.minusSeconds(1)), "since deveria ser a data da última sincronização: " + since);
     }
 
     @Test
@@ -86,10 +78,18 @@ class ProjectSyncResourceTest {
                 .then().statusCode(200).body("totalElements", equalTo(3)).body("items[0].externalId", equalTo("abc123"));
 
         given().auth().oauth2(jwt).queryParam("type", "COMMIT").when().get(events)
-                .then().statusCode(200).body("totalElements", equalTo(1)).body("items[0].externalId", equalTo("abc123"));
+                .then().statusCode(200).body("totalElements", equalTo(1))
+                .body("items[0].externalId", equalTo("abc123"))
+                .body("items[0].state", equalTo(null));
 
         given().auth().oauth2(jwt).queryParam("q", "BANCO").when().get(events)
-                .then().statusCode(200).body("totalElements", equalTo(1)).body("items[0].type", equalTo("ISSUE"));
+                .then().statusCode(200).body("totalElements", equalTo(1))
+                .body("items[0].type", equalTo("ISSUE"))
+                .body("items[0].state", equalTo("ABERTO"))
+                .body("items[0].description", equalTo("Descrição de Escolher banco de dados"));
+
+        given().auth().oauth2(jwt).queryParam("state", "aberto").when().get(events)
+                .then().statusCode(200).body("totalElements", equalTo(2));
 
         given().auth().oauth2(jwt).queryParam("type", "INVALIDO").when().get(events)
                 .then().statusCode(400);
@@ -98,7 +98,7 @@ class ProjectSyncResourceTest {
     }
 
     @Test
-    void linksSyncedEventToDecisionIdempotently() {
+    void linksSyncedEventToDecisionAndRejectsDuplicateLink() {
         Project project = project(FakeCollectorGrpcService.REPO);
         given().auth().oauth2(jwt).when().post(syncPath(project)).then().statusCode(200);
 
@@ -107,20 +107,24 @@ class ProjectSyncResourceTest {
                 .then().statusCode(200).extract().path("items[0].id");
 
         String decisionId = given().auth().oauth2(jwt).contentType(ContentType.JSON)
-                .body(Map.of("title", "Usar biblioteca X", "description", "Motivo", "status", "ACCEPTED",
-                        "author", "Lucas", "decisionDate", "2026-11-02"))
+                .body(Map.of("title", "Usar biblioteca X", "description", "Motivo registrado da decisão",
+                        "status", "ACCEPTED", "author", "Lucas", "decisionDate", "2026-11-02"))
                 .when().post("/api/v1/projects/" + project.getId() + "/decisions")
                 .then().statusCode(201).extract().path("id");
 
         String links = "/api/v1/projects/" + project.getId() + "/decisions/" + decisionId + "/events";
-        for (int i = 0; i < 2; i++) {
-            given().auth().oauth2(jwt).contentType(ContentType.JSON).body(Map.of("eventId", eventId))
-                    .when().post(links)
-                    .then().statusCode(200).body("externalId", equalTo("44"));
-        }
+        given().auth().oauth2(jwt).contentType(ContentType.JSON).body(Map.of("eventId", eventId))
+                .when().post(links)
+                .then().statusCode(200).body("externalId", equalTo("44"));
+
+        // A8: o mesmo vínculo não pode repetir (PK composta) → 409.
+        given().auth().oauth2(jwt).contentType(ContentType.JSON).body(Map.of("eventId", eventId))
+                .when().post(links)
+                .then().statusCode(409);
 
         given().auth().oauth2(jwt).when().get(links)
-                .then().statusCode(200).body("$", hasSize(1)).body("externalId", hasItem("44"));
+                .then().statusCode(200).body("$", hasSize(1)).body("externalId", hasItem("44"))
+                .body("repository", hasItem(FakeCollectorGrpcService.REPO));
 
         given().auth().oauth2(jwt).contentType(ContentType.JSON).body(Map.of("eventId", UUID.randomUUID()))
                 .when().post(links)
@@ -143,7 +147,7 @@ class ProjectSyncResourceTest {
 
     @Test
     void rejectsInvalidSyncRequests() {
-        Project withoutRepo = projectRepository.save(Project.create("Sem repo", userId));
+        Project withoutRepo = testData.project(user, "Sem repo");
         given().auth().oauth2(jwt).when().post(syncPath(withoutRepo)).then().statusCode(400);
 
         given().auth().oauth2(jwt).when().post("/api/v1/projects/" + UUID.randomUUID() + "/sync")
@@ -155,14 +159,23 @@ class ProjectSyncResourceTest {
     @Test
     void createsProjectWithGithubRepoAndValidatesFormat() {
         given().auth().oauth2(jwt).contentType(ContentType.JSON)
-                .body(Map.of("name", "Novo", "githubRepo", "owner/repo"))
+                .body(Map.of("name", "Novo " + UUID.randomUUID(), "githubRepo", "owner/repo"))
                 .when().post("/api/v1/projects")
-                .then().statusCode(201).body("githubRepo", equalTo("owner/repo"));
+                .then().statusCode(201)
+                .body("githubRepo", equalTo("owner/repo"))
+                .body("repositoryCount", equalTo(1))
+                .body("repositories[0].fullName", equalTo("owner/repo"));
 
         given().auth().oauth2(jwt).contentType(ContentType.JSON)
                 .body(Map.of("name", "Ruim", "githubRepo", "sem-barra"))
                 .when().post("/api/v1/projects")
                 .then().statusCode(400);
+
+        // Repositório privado: recusado antes de gravar o projeto.
+        given().auth().oauth2(jwt).contentType(ContentType.JSON)
+                .body(Map.of("name", "Privado " + UUID.randomUUID(), "githubRepo", "owner/private"))
+                .when().post("/api/v1/projects")
+                .then().statusCode(422);
     }
 
     @Test

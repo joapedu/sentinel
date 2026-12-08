@@ -158,3 +158,39 @@ func TestStopsWhenContextIsDone(t *testing.T) {
 		t.Errorf("esperava context.DeadlineExceeded, veio %v", err)
 	}
 }
+
+func TestRepositoryAndDescriptions(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/repos/o/r", func(w http.ResponseWriter, _ *http.Request) {
+		w.Write([]byte(`{"full_name":"O/R","html_url":"https://github.com/O/R","private":true,"default_branch":"main"}`))
+	})
+	mux.HandleFunc("/repos/o/missing", func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "Not Found", http.StatusNotFound)
+	})
+	mux.HandleFunc("/repos/o/r/issues", func(w http.ResponseWriter, _ *http.Request) {
+		w.Write([]byte(`[{"number":1,"title":"t","body":"  corpo da issue  ","state":"open","created_at":"2026-11-02T10:00:00Z","updated_at":"2026-11-02T10:00:00Z"}]`))
+	})
+	mux.HandleFunc("/repos/o/r/commits", func(w http.ResponseWriter, _ *http.Request) {
+		w.Write([]byte(`[{"sha":"abc","commit":{"message":"feat: x\n\nporque sim","author":{"name":"A","date":"2026-11-05T10:00:00Z"},"committer":{"date":"2026-11-05T10:00:00Z"}}}]`))
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	c := NewClient(srv.URL, "")
+
+	repo, err := c.Repository(context.Background(), "o/r")
+	if err != nil || repo.FullName != "O/R" || !repo.Private || repo.DefaultBranch != "main" {
+		t.Errorf("repositório mal lido: %+v %v", repo, err)
+	}
+	if _, err := c.Repository(context.Background(), "o/missing"); !errors.Is(err, collector.ErrRepositoryNotFound) {
+		t.Errorf("esperava ErrRepositoryNotFound, veio %v", err)
+	}
+
+	issues, err := c.IssuesAndPullRequests(context.Background(), "o/r", time.Now())
+	if err != nil || len(issues) != 1 || issues[0].Description != "corpo da issue" {
+		t.Errorf("descrição da issue: %+v %v", issues, err)
+	}
+	commits, err := c.Commits(context.Background(), "o/r", time.Now())
+	if err != nil || len(commits) != 1 || commits[0].Title != "feat: x" || commits[0].Description != "porque sim" {
+		t.Errorf("descrição do commit: %+v %v", commits, err)
+	}
+}
