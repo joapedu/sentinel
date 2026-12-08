@@ -92,6 +92,7 @@ public class ProjectRepositoryResource {
 
     @POST
     @Path("/{repositoryId}/sync")
+    @Consumes(MediaType.WILDCARD) // sem corpo: não exige Content-Type JSON (evita 415)
     @Operation(summary = "Sincronizar repositório (A6)",
             description = "Busca no GitHub (serviço Go, gRPC) o que mudou desde a última sincronização e grava em lotes"
                     + " de 100, com upsert idempotente. Só uma sincronização por repositório de cada vez.")

@@ -43,6 +43,7 @@ jobs:
           breaking: ${{ steps.base.outputs.has_contract == 'true' }}
           breaking_against: "${{ github.event.repository.clone_url }}#branch=${{ github.base_ref }}"
           push: false
+          pr_comment: false
 
   # Serviço coletor (Go): gera os stubs a partir de protos/, depois formata, analisa e testa.
   go:

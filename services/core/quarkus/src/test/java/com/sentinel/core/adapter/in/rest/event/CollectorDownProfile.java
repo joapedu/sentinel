@@ -7,6 +7,8 @@ import java.util.Map;
 public class CollectorDownProfile implements QuarkusTestProfile {
     @Override
     public Map<String, String> getConfigOverrides() {
-        return Map.of("quarkus.grpc.clients.collector.port", "9999");
+        // Em modo de teste o Quarkus ignora "port" do cliente e usa "test-port"
+        // (ou, sem ele, a porta de teste do servidor gRPC, 9001, onde roda o coletor falso).
+        return Map.of("quarkus.grpc.clients.collector.test-port", "9999");
     }
 }
