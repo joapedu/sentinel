@@ -1,0 +1,77 @@
+name: Deploy
+
+# Implanta a API depois que o CI passa na main: aplica as migrações no Neon (Flyway) e só então
+# dispara o deploy no Render. Segredos no environment "production" do GitHub:
+#   NEON_JDBC_URL, NEON_USER, NEON_PASSWORD  (banco gerenciado)
+#   RENDER_DEPLOY_HOOK_URL                    (Render > serviço > Settings > Deploy Hook)
+# Variável (não secreta) do environment: PUBLIC_API_URL, ex. https://sentinel-core.onrender.com
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  FLYWAY_IMAGE: flyway/flyway:10.22.0-alpine
+
+jobs:
+  migrate:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Aplicar migrações no Neon (Flyway)
+        env:
+          FLYWAY_URL: ${{ secrets.NEON_JDBC_URL }}
+          FLYWAY_USER: ${{ secrets.NEON_USER }}
+          FLYWAY_PASSWORD: ${{ secrets.NEON_PASSWORD }}
+        run: |
+          docker run --rm \
+            -e FLYWAY_URL -e FLYWAY_USER -e FLYWAY_PASSWORD \
+            -e FLYWAY_CONNECT_RETRIES=5 \
+            -v "$PWD/services/core/quarkus/src/main/resources/db/migration:/flyway/sql:ro" \
+            "$FLYWAY_IMAGE" migrate
+          docker run --rm \
+            -e FLYWAY_URL -e FLYWAY_USER -e FLYWAY_PASSWORD \
+            -v "$PWD/services/core/quarkus/src/main/resources/db/migration:/flyway/sql:ro" \
+            "$FLYWAY_IMAGE" info
+
+  deploy:
+    needs: migrate
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Disparar deploy no Render
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL" > /dev/null
+
+      - name: Aguardar a API responder no ar
+        if: vars.PUBLIC_API_URL != ''
+        env:
+          PUBLIC_API_URL: ${{ vars.PUBLIC_API_URL }}
+        run: |
+          # O plano gratuito do Render hiberna e leva alguns minutos para construir e subir.
+          for i in $(seq 1 60); do
+            if curl -fsS "$PUBLIC_API_URL/q/health/ready" > /dev/null; then
+              echo "API no ar: $PUBLIC_API_URL"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::A API não respondeu ao health check em 10 minutos."
+          exit 1

@@ -1,0 +1,74 @@
+syntax = "proto3";
+
+// Contrato entre o serviço principal do SENTINEL (Java/Quarkus) e o serviço
+// coletor (Go). O serviço principal é o cliente: ele pede ao coletor os
+// eventos de um repositório GitHub e decide como persisti-los.
+package sentinel.collector.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+option java_package = "com.sentinel.grpc.collector.v1";
+option java_outer_classname = "CollectorProto";
+
+// GitHubCollectorService coleta e normaliza a atividade de um repositório GitHub.
+//
+// O serviço não guarda estado: cada chamada consulta o GitHub e devolve os
+// eventos alterados desde o instante informado. Erros seguem os códigos gRPC:
+//   - INVALID_ARGUMENT: o repositório não está no formato owner/repo;
+//   - NOT_FOUND: o repositório não existe ou não é visível para o token;
+//   - RESOURCE_EXHAUSTED: o limite de requisições do GitHub foi atingido;
+//   - UNAVAILABLE: o GitHub falhou ou não respondeu;
+//   - DEADLINE_EXCEEDED: o prazo definido pelo cliente terminou antes da coleta.
+service GitHubCollectorService {
+  // CollectEvents devolve as issues, os pull requests e os commits do
+  // repositório alterados desde `since`, ordenados pela data de ocorrência.
+  rpc CollectEvents(CollectEventsRequest) returns (CollectEventsResponse);
+}
+
+// CollectEventsRequest identifica o repositório e a janela de coleta.
+message CollectEventsRequest {
+  // Repositório no formato owner/repo, por exemplo "joapedu/sentinel".
+  string repository = 1;
+  // Instante a partir do qual eventos alterados são coletados. Se ausente,
+  // o coletor considera todo o histórico disponível (limitado pela paginação).
+  google.protobuf.Timestamp since = 2;
+}
+
+// CollectEventsResponse traz os eventos normalizados.
+message CollectEventsResponse {
+  // Eventos coletados, ordenados por `occurred_at` crescente.
+  repeated Event events = 1;
+}
+
+// Event é um acontecimento do repositório normalizado para o modelo do SENTINEL.
+message Event {
+  // Tipo do evento.
+  EventType type = 1;
+  // Identificador na origem: número da issue/PR ou SHA do commit.
+  string external_id = 2;
+  // Título da issue/PR ou primeira linha da mensagem do commit.
+  string title = 3;
+  // Login (ou nome, quando não há login) de quem criou o evento.
+  string author = 4;
+  // Endereço do evento na interface do GitHub.
+  string url = 5;
+  // Estado na origem: "open", "closed" ou "merged"; vazio para commits.
+  string state = 6;
+  // Quando o evento aconteceu (criação da issue/PR ou autoria do commit).
+  google.protobuf.Timestamp occurred_at = 7;
+  // Última atualização na origem; usado pelo cliente como cursor incremental.
+  google.protobuf.Timestamp source_updated_at = 8;
+}
+
+// EventType classifica a origem de um evento.
+enum EventType {
+  // Valor padrão; nunca é enviado pelo coletor.
+  EVENT_TYPE_UNSPECIFIED = 0;
+  // Issue do GitHub.
+  EVENT_TYPE_ISSUE = 1;
+  // Pull request do GitHub.
+  EVENT_TYPE_PULL_REQUEST = 2;
+  // Commit da branch padrão.
+  EVENT_TYPE_COMMIT = 3;
+}

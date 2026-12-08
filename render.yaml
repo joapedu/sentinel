@@ -1,0 +1,42 @@
+# Blueprint do Render (https://render.com/docs/blueprint-spec) — só a API (Java/Quarkus).
+# O banco é gerenciado pelo Neon; o serviço Go não vai ao ar (ver docs/decisoes/0003-implantacao-render-neon.md).
+#
+# Segredos NÃO ficam aqui:
+#   - variáveis com `sync: false` são preenchidas no painel do Render na criação do Blueprint;
+#   - o par de chaves JWT é cadastrado como "Secret Files" (publicKey.pem e privateKey.pem),
+#     que o Render monta em /etc/secrets.
+# O deploy automático fica desligado: o workflow .github/workflows/deploy.yml aplica as migrações
+# no Neon e só então dispara o deploy hook.
+services:
+  - type: web
+    name: sentinel-core
+    runtime: docker
+    plan: free
+    region: oregon
+    dockerContext: .
+    dockerfilePath: ./services/core/quarkus/Dockerfile
+    healthCheckPath: /q/health/ready
+    autoDeploy: false
+    envVars:
+      - key: PORT
+        value: "8080"
+      - key: JAVA_TOOL_OPTIONS
+        value: "-XX:MaxRAMPercentage=75"
+      - key: SENTINEL_DB_JDBC_URL
+        sync: false
+      - key: SENTINEL_DB_USERNAME
+        sync: false
+      - key: SENTINEL_DB_PASSWORD
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: JWT_PUBLIC_KEY
+        value: file:/etc/secrets/publicKey.pem
+      - key: JWT_PRIVATE_KEY
+        value: file:/etc/secrets/privateKey.pem
+      # Migrações são aplicadas pelo CI antes do deploy, não na subida da aplicação.
+      - key: QUARKUS_FLYWAY_MIGRATE_AT_START
+        value: "false"
+      # Sem o coletor no ar: sem sincronização periódica; POST /sync responde 503.
+      - key: SENTINEL_SYNC_INTERVAL
+        value: "off"

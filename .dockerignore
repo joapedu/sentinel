@@ -1,0 +1,13 @@
+# Contexto de build é a raiz do repositório (os serviços precisam de protos/).
+.git
+.github
+.vscode
+.idea
+**/target
+**/node_modules
+services/ingestion/go/gen
+frontend
+public
+docs
+*.md
+.env

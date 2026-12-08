@@ -1,0 +1,20 @@
+# Geração dos stubs Go do serviço coletor.
+# Os plugins são locais (instalados com `go install` em versões fixas, ver
+# services/ingestion/go/Dockerfile e o job `go` do CI), para que a geração seja
+# reprodutível e não dependa do limite de requisições do Buf Schema Registry.
+# Os stubs Java são gerados pelo Maven (extensão quarkus-grpc) a partir de protos/.
+version: v2
+managed:
+  enabled: true
+  override:
+    - file_option: go_package_prefix
+      value: github.com/joapedu/sentinel/services/ingestion/gen
+plugins:
+  - local: protoc-gen-go
+    out: services/ingestion/go/gen
+    opt: paths=source_relative
+  - local: protoc-gen-go-grpc
+    out: services/ingestion/go/gen
+    opt: paths=source_relative
+inputs:
+  - directory: protos
