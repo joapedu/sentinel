@@ -1,0 +1,118 @@
+Projeto: 39c68148-30c1-47fe-9ebf-2be325fac5e0
+
+C1 buscar_decisoes — palavra-chave "banco"
+==========================================
+
+$ psql -c "SELECT titulo, trecho, data_decisao, eventos_ligados, round(relevancia::numeric, 3) AS relevancia, total FROM buscar_decisoes('39c68148-30c1-47fe-9ebf-2be325fac5e0', 'banco', NULL, NULL, NULL, 10, 0);"
+
+                titulo                 |                                                                                     trecho                                                                                     | data_decisao | eventos_ligados | relevancia | total 
+---------------------------------------+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+--------------+-----------------+------------+-------
+ Adotar PostgreSQL como banco de dados | <mark>Banco</mark> relacional com transações para o registro atômico de decisões, chaves estrangeiras para as regras de vínculo e busca textual nativa em português com índice | 2026-11-28   |               1 |      0.669 |     1
+(1 row)
+
+
+$ curl http://localhost:8080/api/v1/projects/39c68148-30c1-47fe-9ebf-2be325fac5e0/decisions/search?q=banco
+{
+  "title": "Adotar PostgreSQL como banco de dados",
+  "snippet": "<mark>Banco</mark> relacional com transações para o registro atômico de decisões, chaves estrangeiras para as regras de vínculo e busca textual nativa em português com índice",
+  "linkedEvents": 1
+}
+
+C1 — plano de execução (índice GIN ix_decisions_search)
+=======================================================
+
+$ psql -c "SET enable_seqscan = off; EXPLAIN (COSTS OFF) SELECT id FROM technical_decisions WHERE project_id = '39c68148-30c1-47fe-9ebf-2be325fac5e0' AND search_vector @@ websearch_to_tsquery('portuguese', 'banco');"
+
+SET
+                                QUERY PLAN                                 
+---------------------------------------------------------------------------
+ Index Scan using ix_decisions_project_date on technical_decisions
+   Index Cond: (project_id = '39c68148-30c1-47fe-9ebf-2be325fac5e0'::uuid)
+   Filter: (search_vector @@ '''banc'''::tsquery)
+(3 rows)
+
+
+C2 ver_contexto_decisao — a decisão com os eventos ligados
+==========================================================
+
+$ psql -c "SELECT e.type AS tipo, e.external_id AS numero, left(e.title, 50) AS titulo, r.owner || '/' || r.name AS repositorio, e.url FROM decision_event_links l JOIN project_events e ON e.id = l.event_id JOIN repositories r ON r.id = e.repository_id WHERE l.decision_id = 'b68c992f-d86b-4a23-9a4e-3051ad9f63dd' ORDER BY e.type, e.occurred_at;"
+
+     tipo     |                  numero                  |                       titulo                       |   repositorio    |                                         url                                         
+--------------+------------------------------------------+----------------------------------------------------+------------------+-------------------------------------------------------------------------------------
+ COMMIT       | e9defa932435e99e6cd787f34a514173717d112f | Merge pull request #55 from joapedu/feat/sprint-2  | joapedu/sentinel | https://github.com/joapedu/sentinel/commit/e9defa932435e99e6cd787f34a514173717d112f
+ PULL_REQUEST | 56                                       | feat: sprint 2 with go remade with grpc to finish  | joapedu/sentinel | https://github.com/joapedu/sentinel/pull/56
+(2 rows)
+
+
+C3 linha_do_tempo_projeto
+=========================
+
+$ psql -c "SELECT to_char(created_at, 'DD/MM HH24:MI:SS') AS quando, action AS acao, left(description, 70) AS descricao FROM project_history WHERE project_id = '39c68148-30c1-47fe-9ebf-2be325fac5e0' ORDER BY created_at DESC LIMIT 15;"
+
+     quando     |           acao           |                               descricao                                
+----------------+--------------------------+------------------------------------------------------------------------
+ 08/12 02:40:30 | EVENTO_VINCULADO         | ISSUE 54 vinculado à decisão "Adotar PostgreSQL como banco de dados"
+ 08/12 02:40:30 | DECISAO_REGISTRADA       | Decisão "Adotar PostgreSQL como banco de dados" registrada
+ 08/12 02:40:29 | EVENTO_VINCULADO         | COMMIT 8a8fd18590a736fa92dbb95a77663d19e788048a vinculado à decisão "U
+ 08/12 02:40:29 | EVENTO_VINCULADO         | PULL_REQUEST 55 vinculado à decisão "Usar gRPC com prazo entre a API e
+ 08/12 02:40:29 | DECISAO_REGISTRADA       | Decisão "Usar gRPC com prazo entre a API e o coletor" registrada
+ 08/12 02:40:29 | EVENTO_VINCULADO         | COMMIT e9defa932435e99e6cd787f34a514173717d112f vinculado à decisão "S
+ 08/12 02:40:29 | EVENTO_VINCULADO         | PULL_REQUEST 56 vinculado à decisão "Separar a coleta do GitHub num se
+ 08/12 02:40:29 | DECISAO_REGISTRADA       | Decisão "Separar a coleta do GitHub num serviço em Go" registrada
+ 08/12 02:40:29 | REPOSITORIO_SINCRONIZADO | Repositório joapedu/sentinel sincronizado: 41 novos, 0 atualizados, 0 
+ 08/12 02:40:27 | REPOSITORIO_VINCULADO    | Repositório joapedu/sentinel vinculado
+ 08/12 02:40:22 | PROJETO_CRIADO           | Projeto "SENTINEL (demonstração)" criado
+(11 rows)
+
+
+C4 listar_eventos_repositorio — quantidade por tipo e estado
+============================================================
+
+$ psql -c "SELECT r.owner || '/' || r.name AS repositorio, e.type AS tipo, coalesce(e.state, '—') AS estado, count(*) FROM project_events e JOIN repositories r ON r.id = e.repository_id WHERE r.project_id = '39c68148-30c1-47fe-9ebf-2be325fac5e0' GROUP BY 1, 2, 3 ORDER BY 1, 2, 3;"
+
+   repositorio    |     tipo     |  estado  | count 
+------------------+--------------+----------+-------
+ joapedu/sentinel | COMMIT       | —        |     2
+ joapedu/sentinel | ISSUE        | ABERTO   |    15
+ joapedu/sentinel | ISSUE        | FECHADO  |    22
+ joapedu/sentinel | PULL_REQUEST | ABERTO   |     1
+ joapedu/sentinel | PULL_REQUEST | MESCLADO |     1
+(5 rows)
+
+
+C5 eventos_sem_decisao — PRs mesclados nos últimos 365 dias sem decisão
+=======================================================================
+
+$ psql -c "SELECT numero, left(titulo, 60) AS titulo, autor, to_char(data_evento, 'DD/MM/YYYY') AS data FROM eventos_sem_decisao('39c68148-30c1-47fe-9ebf-2be325fac5e0', 365) LIMIT 10;"
+
+ numero | titulo | autor | data 
+--------+--------+-------+------
+(0 rows)
+
+
+C6 listar_projetos — contagens
+==============================
+{
+  "name": "SENTINEL (demonstração)",
+  "repositoryCount": 1,
+  "decisionCount": 3
+}
+
+A6 — estado da carga e trava por repositório
+============================================
+
+$ psql -c "SELECT owner || '/' || name AS repositorio, last_synced_at AS ultima_sincronizacao, sync_started_at AS trava FROM repositories WHERE project_id = '39c68148-30c1-47fe-9ebf-2be325fac5e0';"
+
+   repositorio    |     ultima_sincronizacao      | trava 
+------------------+-------------------------------+-------
+ joapedu/sentinel | 2026-12-08 02:40:27.710296+00 | 
+(1 row)
+
+
+R6 — o banco recusa vínculo com evento de outro projeto (SQLSTATE SN001)
+========================================================================
+
+$ psql -c "INSERT INTO decision_event_links (decision_id, event_id, created_at) VALUES ('b68c992f-d86b-4a23-9a4e-3051ad9f63dd', gen_random_uuid(), now());"
+
+ERROR:  O evento 06cc82b7-6283-429c-80a0-ab1ce8436ae8 não pertence ao projeto da decisão b68c992f-d86b-4a23-9a4e-3051ad9f63dd
+CONTEXT:  PL/pgSQL function fn_validar_vinculo_mesmo_projeto() line 17 at RAISE

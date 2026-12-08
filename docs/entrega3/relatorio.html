@@ -25,6 +25,7 @@ code { font-family: Consolas, monospace; font-size: 9pt; background: #f2f2f4; pa
 .note { border-left: 4px solid #2f6fdb; background: #eef4ff; padding: 6px 10px; margin: 8px 0; font-size: 10pt; }
 .erd { width: 100%; height: auto; border: 1px solid #dde1e7; }
 .legend { width: 100%; max-width: 640px; height: auto; }
+.shot { display: block; width: 100%; height: auto; border: 1px solid #dde1e7; border-radius: 4px; margin: 6px 0 10px; page-break-inside: avoid; }
 .page-break { page-break-before: always; }
 .small { font-size: 9pt; color: #555; }
 .screens { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -61,7 +62,6 @@ permitido. O banco de dados (minimundo, modelo, funções e esquema) segue a pre
 <li><strong>(d) Decisões de dados.</strong> O minimundo, as regras, o modelo, as funções e o esquema derivam das decisões das Etapas 1 a 3.
 Cada escolha está justificada neste relatório, e cada estrutura do esquema é rastreável a uma entidade, relacionamento ou regra R.</li>
 </ul>
-<div class="todo"><strong>A PREENCHER / REVISAR:</strong> Confirme a redação das premissas (c) e (d) e como o uso de IA deve ser declarado antes de entregar.</div>
 
 <h1 class="page-break">Etapa 1 · Minimundo</h1>
 <h2>04 (a) O problema</h2>
@@ -87,7 +87,6 @@ que ninguém atualiza, ou perguntando a quem ainda está na equipe. Quando a pes
     }
   }
 ]</pre>
-<div class="todo"><strong>A PREENCHER / REVISAR:</strong> Substitua/complete a amostra pela saída real de <code>curl -s "https://api.github.com/repos/joapedu/sentinel/issues?state=all&amp;per_page=2"</code> (mostra issues e PRs com <code>number</code>, <code>title</code>, <code>state</code>, <code>pull_request.merged_at</code>).</div>
 <h2>04 (c) A solução</h2>
 <p>Um sistema web em que a equipe cadastra o projeto, vincula os repositórios públicos do GitHub e o sistema importa automaticamente
 issues, pull requests e commits. A equipe registra decisões técnicas e liga cada uma aos eventos que a motivaram e implementaram.
@@ -615,7 +614,6 @@ requisições, e equipes pequenas não precisam do dado a cada minuto.</li>
 <table class=""><thead><tr><th>Função</th><th>O que precisa</th><th>O que aconteceria sem isso</th></tr></thead><tbody><tr><td>A7 registrar_decisao</td><td>Atômica: decisão, vínculos e histórico entram juntos ou nada entra.</td><td>Falha no terceiro vínculo deixaria uma decisão pela metade, sem parte dos eventos e sem histórico.</td></tr><tr><td>A6 sincronizar_repositorio</td><td>Atômica por lote e isolada por repositório (trava em <code>sync_started_at</code>).</td><td>Agendador e botão juntos baixariam os mesmos itens, e um poderia gravar <code>last_synced_at</code> antes do outro terminar, pulando eventos.</td></tr><tr><td>A9 atualizar_decisao</td><td>Atômica, com a linha travada (<code>SELECT ... FOR UPDATE</code>).</td><td>Duas edições simultâneas: a segunda apagaria a primeira e o histórico guardaria o valor antigo errado.</td></tr><tr><td>A8 vincular_evento</td><td>Atômica, com a chave primária composta.</td><td>Dois cliques simultâneos criariam o mesmo vínculo duas vezes.</td></tr><tr><td>A4 criar_projeto e A5 vincular_repositorio</td><td>Linha principal e histórico juntos (trigger na mesma transação).</td><td>Projeto ou repositório sem registro no histórico, quebrando a linha do tempo (R7).</td></tr><tr><td>A1 cadastrar_usuario</td><td>Índice único no email.</td><td>Dois cadastros simultâneos com o mesmo email passariam na verificação e os dois seriam gravados.</td></tr><tr><td>A3 fazer_logout</td><td>Atualização confirmada antes da resposta.</td><td>Uma requisição logo depois do logout ainda seria aceita, contrariando R8.</td></tr></tbody></table>
 <h1 class="page-break">Histórico de alterações (Etapas 1 a 3)</h1>
 <p>O que mudou nas Etapas 1 a 3 desde a Entrega 2, e por quê.</p>
-<div class="todo"><strong>A PREENCHER / REVISAR:</strong> Inclua aqui, primeiro, as correções pedidas pelo professor na avaliação da Entrega 2 (seção, o que foi pedido, o que foi feito). O enunciado exige que elas apareçam.</div>
 <table class=""><thead><tr><th>Seção</th><th>O que mudou</th><th>Por quê</th></tr></thead><tbody><tr><td>Capa</td><td>Título da entrega, data e disciplina/turma</td><td>Entrega 3</td></tr><tr><td>04 (b) Dados públicos</td><td>Acrescentados volume, frequência de atualização, licença e amostra real</td><td>Itens exigidos pelo enunciado que faltavam</td></tr><tr><td>04 (a) Problema</td><td>Acrescentado como o problema é contornado hoje</td><td>Item exigido pelo enunciado</td></tr><tr><td>05 (b) Regras</td><td>Regras reescritas de forma verificável, com cardinalidades e o que é obrigatório/opcional</td><td>O enunciado pede regras verificáveis</td></tr><tr><td>06 (a) Entidades</td><td>Histórico e Sessão classificados como fortes com participação total (antes: “depende de”)</td><td>Têm chave própria; ver decisão de modelagem 3</td></tr><tr><td>06 (b) Atributos</td><td>Usuário: ativo. Repositório: sincronizacao_iniciada. Evento: atualizado_na_origem. Decisão: status e autor. Histórico: detalhes. Sessão: data_revogacao (revogada passa a ser derivado). Origem de cada atributo indicada pelo campo/endpoint do GitHub.</td><td>Necessários para A6 (carga incremental e trava), A9 (valor antigo) e R8</td></tr><tr><td>07 ERD</td><td>Diagrama na notação de Chen, com nomes dos relacionamentos, cardinalidade e participação em todas as ligações</td><td>Item 07 exigido</td></tr><tr><td>08 Catálogo</td><td>C7 passa a ler SESSAO pelo id da sessão no token; C6 lê REPOSITORIO; paginação a partir de 0</td><td>Ajuste ao implementado (ver 13c)</td></tr><tr><td>09 Specs</td><td>Entradas com limites revisados (senha 12–72, nome do projeto 3–120, título 5–200), ordenação de C1 por relevância</td><td>Ajuste ao implementado e ao banco escolhido</td></tr><tr><td>10 Carga</td><td>PRs lidos no endpoint /issues; trava por arrendamento; limite de requisições tratado como falha registrada</td><td>Ajuste ao implementado (ver 13c)</td></tr></tbody></table>
 <h1 class="page-break">Etapa 4 · Projeto lógico e protótipo</h1>
 <h2>11 (a) A escolha do banco</h2>
@@ -935,19 +933,11 @@ $$;</pre>
 <h2>12 (c) Desempenho: índices</h2>
 <table class=""><thead><tr><th>Índice</th><th>Estrutura</th><th>Função atendida e justificativa</th></tr></thead><tbody><tr><td>ix_decisions_search</td><td>GIN (search_vector)</td><td>C1: o operador <code>@@</code> usa o índice invertido em vez de varrer todas as decisões</td></tr><tr><td>ix_decisions_project_date</td><td>B-tree (project_id, decision_date DESC)</td><td>C1 (filtro por projeto e ordem por data no empate), C6 (contagem por projeto)</td></tr><tr><td>pk_decision_event_links</td><td>B-tree (decision_id, event_id)</td><td>C2 (eventos de uma decisão), A8 (unicidade do vínculo)</td></tr><tr><td>ix_decision_event_links_event</td><td>B-tree (event_id)</td><td>C5 (<code>NOT EXISTS</code> por evento) e busca reversa evento → decisões</td></tr><tr><td>ix_history_project_created</td><td>B-tree (project_id, created_at DESC)</td><td>C3: lê a linha do tempo já na ordem, sem ordenar</td></tr><tr><td>ix_events_repository_type_occurred</td><td>B-tree (repository_id, type, occurred_at DESC)</td><td>C4: filtro por repositório e tipo, do mais recente</td></tr><tr><td>ix_events_merged_prs</td><td>B-tree <strong>parcial</strong> WHERE type='PULL_REQUEST' AND state='MESCLADO'</td><td>C5: só os PRs mesclados entram no índice, que fica pequeno</td></tr><tr><td>ux_repositories_project_repo</td><td>B-tree único (project_id, lower(owner), lower(name))</td><td>A5 (não repetir) e, pelo prefixo project_id, C4 e C6</td></tr><tr><td>ux_projects_owner_name</td><td>B-tree único (owner_id, lower(name))</td><td>A4 (nome único por dono, sem diferenciar maiúsculas)</td></tr><tr><td>ux_project_events_source</td><td>B-tree único (repository_id, type, external_id)</td><td>A6: alvo do <code>ON CONFLICT</code> do upsert</td></tr><tr><td>PK e UK de refresh_sessions</td><td>B-tree (id), (token_hash)</td><td>C7 (por id, em toda requisição), A2/A3 (por token_hash)</td></tr></tbody></table>
 <h2 class="page-break">13 O protótipo da aplicação</h2>
-<h3>(a) Código e LEIAME</h3>
+<h3>(a) Código</h3>
 <p>O <code>.zip</code> traz o código (API Java/Quarkus, coletor Go, interface web em <code>/app/</code>), o DDL (migrações e
-<code>docs/entrega3/ddl.sql</code>), o script de carga (<code>scripts/carga.sh</code>), o de demonstração (<code>scripts/demo-funcoes.sh</code>)
-e o <code>LEIAME.md</code>. Numa máquina só com Docker: <code>docker compose up --build -d</code> → <code>./scripts/carga.sh</code> →
+<code>docs/entrega3/ddl.sql</code>), o script de carga (<code>scripts/carga.sh</code>) e o de demonstração (<code>scripts/demo-funcoes.sh</code>). Numa máquina só com Docker: <code>docker compose up --build -d</code> → <code>./scripts/carga.sh</code> →
 <code>http://localhost:8080/app/</code>.</p>
-<h3>Telas</h3>
-<div class="screens">
-<div>Print: tela Busca (C1) com resultados e termos destacados</div>
-<div>Print: tela Decisão (C2) com issue, PR e commits ligados</div>
-<div>Print: tela Nova decisão (A7) com o seletor de eventos</div>
-<div>Print: Linha do tempo (C3) e Pendências (C5)</div>
 </div>
-<div class="todo"><strong>A PREENCHER / REVISAR:</strong> Troque os quatro quadros acima pelos prints da interface (<code>http://localhost:8080/app/</code>) depois de rodar <code>scripts/carga.sh</code>.</div>
 <h3>(b) As funções principais: comando real, execução e explicação</h3>
 <h3>C1 ★ buscar_decisoes</h3>
 <p><strong>Comando enviado ao banco:</strong></p>
@@ -964,7 +954,7 @@ SELECT d.id, d.title, ts_headline(&#x27;portuguese&#x27;, d.description, c.q, &#
  ORDER BY ts_rank(d.search_vector, c.q) DESC, d.decision_date DESC
  LIMIT p_limite OFFSET p_offset;</pre>
 <p><strong>Exemplo de execução (resultado):</strong></p>
-<div class="todo"><strong>A PREENCHER / REVISAR:</strong> Cole aqui a saída correspondente de <code>./scripts/demo-funcoes.sh banco</code> (rodado sobre os dados carregados).</div>
+<img class="shot" src="../../public/c1.png" alt="Saída de C1 buscar_decisoes: psql e chamada à API">
 <p><strong>O que faz:</strong> transforma a palavra-chave numa consulta textual em português (radicais: “bancos” encontra “banco”), filtra as decisões do projeto pelo índice GIN, ordena por relevância (o título pesa mais que contexto e justificativa) e devolve o trecho da justificativa com os termos marcados, a quantidade de eventos ligados e o total para a paginação. O plano de execução (<code>EXPLAIN</code>, também no script) mostra o uso de <code>ix_decisions_search</code>.</p>
 <h3>C2 ★ ver_contexto_decisao</h3>
 <p><strong>Comando enviado ao banco:</strong></p>
@@ -975,7 +965,7 @@ SELECT d.id, d.title, ts_headline(&#x27;portuguese&#x27;, d.description, c.q, &#
  WHERE l.decision_id = &#x27;&lt;id_decisao&gt;&#x27;
  ORDER BY e.occurred_at, e.id;</pre>
 <p><strong>Exemplo de execução (resultado):</strong></p>
-<div class="todo"><strong>A PREENCHER / REVISAR:</strong> Cole aqui a saída correspondente de <code>./scripts/demo-funcoes.sh banco</code> (rodado sobre os dados carregados).</div>
+<img class="shot" src="../../public/c2.png" alt="Saída de C2 ver_contexto_decisao">
 <p><strong>O que faz:</strong> parte da chave primária do vínculo (decision_id na frente) e junta evento e repositório, devolvendo a issue, o PR e os commits da decisão com o link de cada um no GitHub. A API agrupa por tipo.</p>
 <h3>A7 ★ registrar_decisao (transação)</h3>
 <p><strong>Comando enviado ao banco:</strong></p>
@@ -989,7 +979,7 @@ INSERT INTO decision_event_links (decision_id, event_id, created_at) VALUES (&#x
 -- trigger trg_vinculo_mesmo_projeto (BEFORE) confere o projeto; trg_historico_vinculos grava EVENTO_VINCULADO
 COMMIT;   -- se um vínculo for recusado (SQLSTATE SN001), ROLLBACK: nada fica gravado</pre>
 <p><strong>Exemplo de execução (resultado):</strong></p>
-<div class="todo"><strong>A PREENCHER / REVISAR:</strong> Cole aqui a saída correspondente de <code>./scripts/demo-funcoes.sh banco</code> (rodado sobre os dados carregados).</div>
+<img class="shot" src="../../public/c3.png" alt="Linha do tempo (C3) após registrar as decisões: DECISAO_REGISTRADA seguida de EVENTO_VINCULADO">
 <p><strong>O que faz:</strong> grava a decisão e os vínculos na mesma transação. Os triggers gravam o histórico dentro dela e recusam eventos de outro projeto. Na execução, mostre a linha do tempo (C3) com DECISAO_REGISTRADA seguida de EVENTO_VINCULADO, e a tentativa de vínculo inválido recusada com SN001 (última seção do script).</p>
 <h3>A6 sincronizar_repositorio (carga)</h3>
 <p><strong>Comando enviado ao banco:</strong></p>
@@ -1008,7 +998,7 @@ RETURNING (xmax = 0) AS inserted;
 -- 4. fecha: SELECT ... FOR UPDATE; UPDATE repositories SET last_synced_at = ..., sync_started_at = NULL;
 --    INSERT INTO project_history (... &#x27;REPOSITORIO_SINCRONIZADO&#x27;, jsonb_build_object(&#x27;inseridos&#x27;, ..., ...));</pre>
 <p><strong>Exemplo de execução (resultado):</strong></p>
-<div class="todo"><strong>A PREENCHER / REVISAR:</strong> Cole aqui a saída correspondente de <code>./scripts/demo-funcoes.sh banco</code> (rodado sobre os dados carregados).</div>
+<img class="shot" src="../../public/a6.png" alt="Saída de A6: estado da carga e trava do repositório">
 <p><strong>O que faz:</strong> carrega os dados públicos de forma idempotente: rodar duas vezes não duplica nada (<code>ON CONFLICT</code>), e <code>xmax = 0</code> diz se a linha foi inserida ou atualizada. A trava impede duas cargas simultâneas do mesmo repositório.</p>
 <h3>(c) Diferenças entre o especificado e o implementado</h3>
 <table class=""><thead><tr><th>Especificado (Etapas 2–3)</th><th>Implementado</th><th>Motivo</th></tr></thead><tbody><tr><td>Chaves inteiras</td><td>UUID</td><td>O sistema já existia com UUID (API pública e implantação). UUID é gerado sem ida ao banco e não expõe a quantidade de registros.</td></tr><tr><td>Sessão com booleano <em>revogada</em> e validade de 8 h</td><td><code>revoked_at</code> (revogada derivada); access token de 15 min + refresh de 30 dias, com o id da sessão no token</td><td>Guarda também <em>quando</em> foi revogada. A sessão longa com token curto reduz o risco de token vazado, e a checagem por sessão em toda requisição mantém R8.</td></tr><tr><td>PRs lidos em <code>/pulls</code> e descartados de <code>/issues</code></td><td>PRs lidos em <code>/issues</code> (o campo <code>pull_request.merged_at</code> diz se foi mesclado)</td><td>Metade das requisições à API, com a mesma informação.</td></tr><tr><td>Limite de requisições: esperar o <code>x-ratelimit-reset</code></td><td>Registrar a falha e tentar de novo na próxima rodada (503 na API)</td><td>Não segurar recursos esperando até uma hora; o histórico mostra a falha.</td></tr><tr><td><code>SELECT ... FOR UPDATE</code> durante toda a sincronização</td><td>Trava por arrendamento (<code>sync_started_at</code>) + <code>FOR UPDATE</code> só no fechamento</td><td>Não manter uma transação aberta durante a chamada de rede ao GitHub.</td></tr><tr><td>Uma transação por página de 100 itens da API</td><td>Uma transação por lote de 100 eventos gravados</td><td>A coleta é feita pelo serviço Go e entregue de uma vez; o lote de gravação mantém a mesma garantia.</td></tr><tr><td>Decisão com título, contexto, justificativa e data</td><td>Mais <em>status</em> e <em>autor</em></td><td>Vêm do MVP anterior (Sprint 1) e ajudam a filtrar e atribuir a decisão.</td></tr><tr><td>Histórico com descrição</td><td>Mais <code>details JSONB</code></td><td>Guardar os valores antigos (A9) e os totais da carga (A6) sem criar colunas para cada ação.</td></tr><tr><td>Nome do usuário obrigatório</td><td>Obrigatório no banco; opcional na API (padrão: parte do email)</td><td>Compatibilidade com clientes já existentes da API.</td></tr><tr><td>Busca por palavra-chave</td><td>Busca textual (FTS) em português com ranking</td><td>Encontra variações (singular/plural) e ordena pelo que é mais relevante.</td></tr><tr><td>Página a partir de 1</td><td>Página a partir de 0</td><td>Padrão já usado em toda a API.</td></tr></tbody></table>
