@@ -8,7 +8,7 @@ WORKDIR /build/services/core/quarkus
 COPY services/core/quarkus/pom.xml .
 COPY services/core/quarkus/config config
 RUN --mount=type=cache,target=/root/.m2 mvn -B -ntp dependency:go-offline
-COPY protos /build/protos
+COPY protos src/main/proto
 COPY services/core/quarkus/src src
 RUN --mount=type=cache,target=/root/.m2 mvn -B -ntp -DskipTests package
 
