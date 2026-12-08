@@ -49,6 +49,31 @@ public class ArchitectureTest {
     }
 
     @Test
+    @DisplayName("Domínio e aplicação não devem depender de gRPC, Protobuf nem dos stubs gerados")
+    void coreMustNotDependOnGrpc() {
+        noClasses()
+                .that().resideInAnyPackage("..domain..", "..application..")
+                .should().dependOnClassesThat().resideInAnyPackage(
+                        "io.grpc..",
+                        "com.google.protobuf..",
+                        "com.sentinel.grpc.."
+                )
+                .because("O transporte gRPC é detalhe de infraestrutura e fica isolado em adapter.out.grpc")
+                .check(importedClasses);
+    }
+
+    @Test
+    @DisplayName("Somente o adaptador gRPC usa os stubs gerados do contrato")
+    void onlyGrpcAdapterUsesGeneratedStubs() {
+        noClasses()
+                .that().resideInAPackage("com.sentinel.core..")
+                .and().resideOutsideOfPackage("..adapter.out.grpc..")
+                .should().dependOnClassesThat().resideInAPackage("com.sentinel.grpc..")
+                .because("Os stubs gerados do .proto são um detalhe do adaptador de saída gRPC")
+                .check(importedClasses);
+    }
+
+    @Test
     @DisplayName("Camada de aplicação (casos de uso) não deve depender de adapters")
     void applicationMustNotDependOnAdapters() {
         noClasses()

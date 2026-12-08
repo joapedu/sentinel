@@ -1,15 +1,10 @@
 package com.sentinel.core.adapter.in.rest.event;
 
 import com.sentinel.core.application.event.IngestEventsUseCase;
-import com.sentinel.core.application.event.ListIngestionTargetsUseCase;
 import com.sentinel.core.domain.common.PageResult;
 import com.sentinel.core.domain.event.EventType;
 import com.sentinel.core.domain.event.ProjectEvent;
-import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -19,41 +14,14 @@ public final class EventDtos {
     private EventDtos() {
     }
 
-    @Schema(name = "IngestEventItem", description = "Evento normalizado coletado de uma fonte externa")
-    public record IngestEventItem(
-            @NotNull(message = "O tipo é obrigatório") EventType type,
-            @NotBlank(message = "O id externo é obrigatório") @Size(max = 100) String externalId,
-            @NotBlank(message = "O título é obrigatório") @Size(max = 500) String title,
-            @Size(max = 120) String author,
-            @Size(max = 500) String url,
-            @Size(max = 30) String state,
-            @NotNull(message = "A data do evento é obrigatória") Instant occurredAt,
-            Instant sourceUpdatedAt
+    @Schema(name = "SyncResponse", description = "Resultado da sincronização do histórico com o GitHub")
+    public record SyncResponse(
+            @Schema(description = "Eventos recebidos do coletor") int received,
+            @Schema(description = "Eventos novos") int created,
+            @Schema(description = "Eventos já conhecidos e atualizados") int updated
     ) {
-        public ProjectEvent toDomain(UUID projectId) {
-            return ProjectEvent.create(projectId, type, externalId, title, author, url, state, occurredAt, sourceUpdatedAt);
-        }
-    }
-
-    @Schema(name = "IngestEventsRequest", description = "Lote de eventos para ingestão idempotente")
-    public record IngestEventsRequest(
-            @NotEmpty(message = "Informe ao menos um evento")
-            @Size(max = 500, message = "No máximo 500 eventos por requisição")
-            List<@Valid @NotNull IngestEventItem> events
-    ) {
-    }
-
-    @Schema(name = "IngestEventsResponse", description = "Resultado da ingestão")
-    public record IngestEventsResponse(int received, int created, int updated) {
-        public static IngestEventsResponse from(IngestEventsUseCase.Result result) {
-            return new IngestEventsResponse(result.received(), result.created(), result.updated());
-        }
-    }
-
-    @Schema(name = "IngestionTargetResponse", description = "Projeto com repositório a ser coletado")
-    public record IngestionTargetResponse(UUID projectId, String githubRepo, Instant lastSyncedAt) {
-        public static IngestionTargetResponse from(ListIngestionTargetsUseCase.Target target) {
-            return new IngestionTargetResponse(target.projectId(), target.githubRepo(), target.lastSyncedAt());
+        public static SyncResponse from(IngestEventsUseCase.Result result) {
+            return new SyncResponse(result.received(), result.created(), result.updated());
         }
     }
 

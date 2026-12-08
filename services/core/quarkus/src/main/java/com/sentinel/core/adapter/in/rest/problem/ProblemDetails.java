@@ -2,8 +2,10 @@ package com.sentinel.core.adapter.in.rest.problem;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
+import org.eclipse.microprofile.openapi.annotations.media.Schema;
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
+@Schema(name = "ProblemDetails", description = "Erro no formato RFC 9457 (application/problem+json)")
 public record ProblemDetails(
         String type,
         String title,
