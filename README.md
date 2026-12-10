@@ -252,3 +252,5 @@ Distribuído sob a licença [MIT](LICENSE).
 - [João Eduardo](https://github.com/joapedu)
 - [Luis Eduardo](https://github.com/edurs2602)
 - [Lucas Mangabeira](https://github.com/Mangabas)
+
+> [Apresentação DB - 10/12/2026](https://claude.ai/artifact/E4satB8udDBkjtugWSkDE5#slide-f18709e19939)
